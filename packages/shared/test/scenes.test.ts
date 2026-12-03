@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { screenConfigSchema } from "../src/index.ts";
-import { eligibleScenes, inSchedule, nextScene, type SceneLike } from "../src/scenes.ts";
+import { eligibleScenes, inSchedule, nextScene, stepScene, type SceneLike } from "../src/scenes.ts";
 
 const W = (id: string) => ({ id, type: "clock" as const, x: 0, y: 0, w: 20, h: 10, props: {} });
 const sc = (id: string, o: Partial<SceneLike> = {}): SceneLike => ({ id, durationS: 30, schedule: null, onOutage: false, ...o });
@@ -71,5 +71,18 @@ describe("розклад і ротація", () => {
     const el = [sc("a"), sc("b"), sc("c")];
     for (const r of [0, 0.3, 0.6, 0.999]) expect(nextScene(el, "b", "random", () => r)!.id).not.toBe("b");
     expect(nextScene([sc("a")], "a", "random", () => 0.5)!.id).toBe("a");
+  });
+});
+
+describe("ручне перемикання (пульт)", () => {
+  const el = [sc("a"), sc("b"), sc("c")];
+  it("вперед і назад по колу", () => {
+    expect(stepScene(el, "a", 1)?.id).toBe("b");
+    expect(stepScene(el, "c", 1)?.id).toBe("a");
+    expect(stepScene(el, "a", -1)?.id).toBe("c");
+  });
+  it("поточної немає серед дозволених -> перша; порожньо -> null", () => {
+    expect(stepScene(el, "x", -1)?.id).toBe("a");
+    expect(stepScene([], "a", 1)).toBeNull();
   });
 });

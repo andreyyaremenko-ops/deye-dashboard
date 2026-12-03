@@ -43,6 +43,7 @@ window.addEventListener('message', function (e) {
   if (e.source !== frame.contentWindow || TV_ORIGINS.indexOf(e.origin) < 0) return;
   var m = e.data;
   if (!m || m.sunhunter !== 1) return;
+  if (m.cmd === 'back') { back(); return; }
   if (m.cmd === 'radioPlay' && typeof m.url === 'string') {
     radio.url = m.url; radio.volume = m.volume; radio.ducked = false; avStart();
   } else if (m.cmd === 'radioStop') {
@@ -64,17 +65,25 @@ var wasOffline = false;
 window.addEventListener('offline', function () { wasOffline = true; });
 window.addEventListener('online', function () { if (wasOffline) { wasOffline = false; setTimeout(load, 3000); } });
 
-// «Назад» виходить лише з другого натискання за 3 с, щоб дашборд не закрили випадково.
+// «Назад» виходить лише з другого натискання за 3 с, щоб дашборд не закрили випадково. Поки фокус у сторінці,
+// кнопку ловить вона і шле сюди {cmd:"back"} (apps/tv/src/native.ts).
 var backAt = 0, hintTimer = 0;
-document.addEventListener('keydown', function (e) {
-  if (e.keyCode !== 10009) return;
-  e.preventDefault();
+function back() {
   var now = Date.now();
   if (now - backAt < 3000) { radioStop(); try { tizen.application.getCurrentApplication().exit(); } catch (x) {} return; }
   backAt = now;
   hint.style.display = 'block';
   clearTimeout(hintTimer);
   hintTimer = setTimeout(function () { hint.style.display = 'none'; }, 3000);
+}
+
+// Стрілки ←/→ і CH+/CH− гортають сцени; канальні кнопки застосунок мусить зареєструвати, інакше їх забирає ТБ.
+try { tizen.tvinputdevice.registerKeyBatch(['ChannelUp', 'ChannelDown']); } catch (e) {}
+var SCENE_KEYS = { 39: 1, 427: 1, 37: -1, 428: -1 };
+document.addEventListener('keydown', function (e) {
+  if (e.keyCode === 10009) { e.preventDefault(); back(); return; }
+  var dir = SCENE_KEYS[e.keyCode];
+  if (dir && frame.contentWindow) { e.preventDefault(); frame.contentWindow.postMessage({ sunhunter: 1, cmd: 'scene', dir: dir }, '*'); }
 });
 
 // У фоні (кнопка Home) радіо замовкає; після повернення — свіжа сторінка, вона сама знову попросить радіо.

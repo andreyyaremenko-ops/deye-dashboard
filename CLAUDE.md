@@ -134,6 +134,12 @@ SaaS: пристрій на ESP читає інвертор Deye через Sola
   Гучності в AVPlay немає: притишення на час сповіщення = пауза радіо.
   Діагностика старого ТБ без консолі: сторінка шле `new Image().src = "http://<домен>/api/public/diag-…?m=…"`, читати в
   `docker compose logs caddy api`.
+- LG webOS (2026-12-03): `apps/webos` — та сама обгортка, що Tizen (`/tv` у фреймі `sunhunter-webos`, «Назад» = 461 з
+  `disableBackHistoryAPI`, вихід `window.close()`), але без нативного радіо: грає `<audio>` сторінки. `inApp()` у
+  `apps/tv/src/native.ts` ховає рекламу Android-застосунку в будь-якому нашому застосунку. Збирання — `ares-*`, README.
+  Пульт гортає сцени (2026-12-03): стрілки ←/→ і CH+/CH− (`sceneKeyDir`, `stepScene` у shared/scenes.ts) — лише дозволені
+  сцени, після перемикання сцена стоїть свій durationS. У фреймі Tizen/LG фокус у сторінці: «Назад» вона шле обгортці
+  `{cmd:"back"}`, а обгортка, якщо кнопку зловила сама, шле сторінці `{cmd:"scene",dir}` (`installAppKeys`).
 - Вебсторінка (2026-11-14): віджет `web` (`apps/tv/src/web.tsx`, props `url`, `refreshMin`) — чужа сторінка у фреймі,
   зазвичай окрема сцена 100×100; приймаються лише `http(s)://` і шляхи цього домену. Екран — https, тож сторінку лише з
   http браузер не покаже: її віддає Caddy під `/ext/<назва>/` (`handle_path` + `reverse_proxy`, header_up Host). Адреси —

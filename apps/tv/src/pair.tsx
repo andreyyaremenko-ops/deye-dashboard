@@ -3,7 +3,7 @@
  * Після успіху токен зберігається в localStorage: наступного разу /tv одразу відкриє екран.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
-import { nativeTv } from "./native.ts";
+import { inApp } from "./native.ts";
 
 export const TOKEN_KEY = "deye.tv.token";
 export function savedToken(): string | null { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } }
@@ -46,7 +46,7 @@ export function Pair() {
       <div class="pair-foot">{location.host}/tv</div>
     </div>
     {/* у самому застосунку реклама застосунку зайва */}
-    {!nativeTv() && <div class="pair-app">
+    {!inApp() && <div class="pair-app">
       <div class="pair-app-title">📺 Застосунок для Android TV і приставок</div>
       <div>Відеофон і радіо грають разом — у браузері багато телевізорів уміють лише щось одне.
         Екран сам вмикається разом із телевізором і не гасне.</div>

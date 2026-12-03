@@ -1,7 +1,8 @@
 /** Активна сцена екрана: таймер показу, розклад за годинами, пріоритет сцени при відключенні світла. Логіка вибору — у @deye/shared/scenes. */
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Scene, ScreenConfig } from "@deye/shared";
-import { eligibleScenes, nextScene } from "@deye/shared/scenes";
+import { eligibleScenes, nextScene, stepScene } from "@deye/shared/scenes";
+import { SCENE_STEP_EVENT, sceneKeyDir } from "./native.ts";
 
 /** Сцени конфігу; у відповіді старого API їх може не бути — тоді одна сцена з полів верхнього рівня. */
 export function scenesOf(cfg: ScreenConfig | undefined | null): Scene[] {
@@ -13,6 +14,7 @@ export function scenesOf(cfg: ScreenConfig | undefined | null): Scene[] {
 /**
  * Раз на секунду: якщо поточна сцена вже не дозволена (розклад, відключення світла) — перемикаємо одразу;
  * інакше після durationS — на наступну. Одна дозволена сцена -> просто стоїть.
+ * Пульт (стрілки ←/→, CH+/CH−) гортає дозволені сцени по колу; після цього сцена знову стоїть свій durationS.
  */
 export function useActiveScene(cfg: ScreenConfig | undefined | null, outage: boolean): Scene | null {
   const scenes = scenesOf(cfg);
@@ -33,9 +35,25 @@ export function useActiveScene(cfg: ScreenConfig | undefined | null, outage: boo
       if (nxt && nxt.id !== r.id) { r.id = nxt.id; r.since = Date.now(); setId(nxt.id); }
       else if (nxt) r.since = Date.now();
     };
+    const step = (dir: 1 | -1) => {
+      const r = ref.current;
+      const el = eligibleScenes(r.scenes, new Date(), r.outage);
+      if (el.length < 2) return false;
+      const nxt = stepScene(el, r.id, dir);
+      if (nxt) { r.id = nxt.id; r.since = Date.now(); setId(nxt.id); }
+      return true;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const dir = sceneKeyDir(e);
+      if (!dir || (e.target as HTMLElement | null)?.tagName === "INPUT") return;
+      if (step(dir)) e.preventDefault();
+    };
+    const onStep = (e: Event) => { step((e as CustomEvent<number>).detail === -1 ? -1 : 1); };
     tick();
     const t = window.setInterval(tick, 1000);
-    return () => clearInterval(t);
+    addEventListener("keydown", onKey);
+    addEventListener(SCENE_STEP_EVENT, onStep);
+    return () => { clearInterval(t); removeEventListener("keydown", onKey); removeEventListener(SCENE_STEP_EVENT, onStep); };
   }, []);
 
   return scenes.find((s) => s.id === id) ?? scenes[0] ?? null;

@@ -41,3 +41,11 @@ export function nextScene<T extends SceneLike>(eligible: T[], currentId: string 
   }
   return eligible[(i + 1) % eligible.length]!;   // i = -1 (поточної немає серед дозволених) -> перша
 }
+
+/** Ручне перемикання (пульт): сусідня дозволена сцена по колу, dir = 1 вперед, -1 назад; випадковий режим не діє. */
+export function stepScene<T extends SceneLike>(eligible: T[], currentId: string | null, dir: 1 | -1): T | null {
+  if (!eligible.length) return null;
+  const i = eligible.findIndex((s) => s.id === currentId);
+  if (i < 0) return eligible[0]!;
+  return eligible[(i + dir + eligible.length) % eligible.length]!;
+}
