@@ -7,8 +7,8 @@ var TV_ORIGINS = ['https://tv.sun-hunter.men', 'http://tv.sun-hunter.men'];
 var frame = document.getElementById('tv');
 var hint = document.getElementById('hint');
 
-// За цим ім'ям сторінка знає, що вона в застосунку (не показує посилання на Android-застосунок)
-frame.name = 'sunhunter-webos';
+// Ім'я фрейму задане в index.html атрибутом: на webOS присвоєне тут frame.name до сторінки не доходить.
+// За цим ім'ям сторінка знає, що вона в застосунку (кнопки пульта, без посилання на Android-застосунок)
 
 function load() { frame.src = TV_URL + '?_=' + Date.now(); frame.focus(); }   // свіжий параметр — щоб src справді змінився
 
