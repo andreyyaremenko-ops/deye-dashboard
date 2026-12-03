@@ -5,6 +5,7 @@ import { Background, GradientBackground, isSingleMediaTv, rememberSingleMedia } 
 import { Plaque } from "./plaque.tsx";
 import { Pair, clearToken, savedToken, saveToken } from "./pair.tsx";
 import { AlertOverlay } from "./feeds.tsx";
+import { TvMenu } from "./tvmenu.tsx";
 import { gridDown } from "@deye/shared/energy";
 import { scenesOf, useActiveScene } from "./scenes.ts";
 import { attachSpectrum, resumeSpectrum } from "./audio.ts";
@@ -295,7 +296,9 @@ export function App() {
     {screen.branding && <div class="brand">SunHunter TV · tv.sun-hunter.men</div>}
     {screen.branding && <Plaque />}
     <div class={`conn conn-${live.status}`} title={live.status} />
+    <TvMenu />
   </div>;
 }
 
-const Msg = ({ children }: { children: preact.ComponentChildren }) => <div class="screen theme-dark"><GradientBackground /><div class="msg">{children}</div></div>;
+// і на заглушці меню OK лишається: зависле «Завантаження…» чи порожній екран теж можна відв'язати
+const Msg = ({ children }: { children: preact.ComponentChildren }) => <div class="screen theme-dark"><GradientBackground /><div class="msg">{children}</div><TvMenu /></div>;

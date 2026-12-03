@@ -518,3 +518,15 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; co
 .sched-hours span:first-child { transform: none; } .sched-hours span:last-child { transform: translateX(-100%); }
 .sched-foot { margin-top: auto; font-size: .9vw; opacity: .5; }
 .sched-plain { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* меню ТБ на кнопку OK (tvmenu.tsx) */
+.tv-menu { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(4, 8, 16, .72); }
+.tv-menu-box { min-width: 36vw; max-width: 60vw; padding: 2.2vw 2.6vw; border-radius: 1.4vw; background: #111a2b; border: 1px solid rgba(255, 255, 255, .14); color: #fff; text-align: center; box-shadow: 0 1vw 4vw rgba(0, 0, 0, .5); }
+.tv-menu-h { font-size: 2vw; font-weight: 600; }
+.tv-menu-s { margin-top: .6vw; font-size: 1.15vw; opacity: .75; }
+.tv-menu-btns { display: flex; gap: 1vw; justify-content: center; margin-top: 1.8vw; }
+.tv-menu-btns button { font: inherit; font-size: 1.3vw; padding: .8vw 1.6vw; border-radius: .8vw; border: .2vw solid transparent; background: rgba(255, 255, 255, .08); color: #fff; cursor: pointer; }
+.tv-menu-btns button.danger { color: #ff9a9a; }
+.tv-menu-btns button.on { border-color: #ffb020; background: rgba(255, 176, 32, .18); }
+.tv-menu-btns button.danger.on { border-color: #ff6b6b; background: rgba(255, 80, 80, .2); color: #fff; }
+.tv-menu-k { margin-top: 1.4vw; font-size: .95vw; opacity: .55; }
