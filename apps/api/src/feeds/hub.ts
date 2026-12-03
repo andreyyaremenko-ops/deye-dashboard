@@ -8,7 +8,7 @@ import { sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import type { AlertFeed, ScreenLocation, WeatherFeed } from "@deye/shared";
 import type { StateStore } from "../state/store.ts";
-import { ALERTS_REFRESH_MS, ALERTS_TTL_S, ALERTS_URL, UKRAINEALARM_API, UKRAINEALARM_STATUS_MS, alertsChanged, buildRegionIndex, learnRegions, oblastFromAlerts, parseAlerts, parseUkrainealarm, regionIndexFromJson, regionIndexToJson, baseRegionIndex, seedRegionIndex, type AlertsSnapshot, type OblastAlert, type OblastState, type RegionIndex, type WebhookEvent } from "./alerts.ts";
+import { ALERTS_REFRESH_MS, ALERTS_TTL_S, ALERTS_URL, UKRAINEALARM_API, UKRAINEALARM_STATUS_MS, alertsChanged, buildRegionIndex, learnRegions, oblastFromAlerts, parseAlerts, regionState, parseUkrainealarm, regionIndexFromJson, regionIndexToJson, baseRegionIndex, seedRegionIndex, type AlertsSnapshot, type OblastAlert, type OblastState, type RegionIndex, type WebhookEvent } from "./alerts.ts";
 import { OBLASTS } from "@deye/shared";
 import { createHash } from "node:crypto";
 
@@ -268,18 +268,21 @@ export class FeedHub {
     return keys.size;
   }
 
-  async alertFor(oblast: string | null | undefined): Promise<AlertFeed | null> {
+  /** Тривога для локації екрана: громада/район (`regionId`), якщо обрано, інакше вся область. */
+  async alertFor(loc: Pick<ScreenLocation, "oblast" | "regionId" | "regionName"> | null | undefined): Promise<AlertFeed | null> {
+    const oblast = loc?.oblast;
     if (!oblast) return null;
     const snap = await this.o.store.getFeed<AlertsSnapshot>("alerts");
-    const o = snap?.oblasts[oblast];
-    if (!snap || !o) return null;
-    return { updatedAt: snap.updatedAt, oblast, active: o.active, since: o.since, level: o.level ?? null };
+    const whole = snap?.oblasts[oblast];
+    if (!snap || !whole) return null;
+    const o = loc.regionId ? regionState(whole, loc.regionId) : whole;
+    return { updatedAt: snap.updatedAt, oblast, region: loc.regionId ? loc.regionName ?? null : null, active: o.active, since: o.since, level: o.level ?? null };
   }
 
   /** Стрічки для конкретного екрана (за його локацією). */
   async forScreen(loc: ScreenLocation | null | undefined): Promise<ScreenFeeds> {
     if (!loc) return { weather: null, alert: null };
-    const [weather, alert] = await Promise.all([this.getWeather(loc.lat, loc.lon), this.alertFor(loc.oblast)]);
+    const [weather, alert] = await Promise.all([this.getWeather(loc.lat, loc.lon), this.alertFor(loc)]);
     return { weather, alert };
   }
 }

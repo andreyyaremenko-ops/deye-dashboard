@@ -1,6 +1,6 @@
 /** Віджети зовнішніх стрічок: погода з прогнозом сонця, тривога, еко-статистика, банер відключення. */
 import { useEffect, useState } from "preact/hooks";
-import { pvForecastKwh, wmoLabel, type AlertFeed, type WeatherFeed } from "@deye/shared/feeds";
+import { alertPlace, pvForecastKwh, wmoLabel, type AlertFeed, type WeatherFeed } from "@deye/shared/feeds";
 import { fmtHours } from "@deye/shared/energy";
 
 const hhmm = (iso: string | number | null | undefined) => {
@@ -34,7 +34,7 @@ export function AlertWidget({ cls, feed, props }: { cls: string; feed: AlertFeed
   const stale = Date.now() - Date.parse(feed.updatedAt) > 5 * 60_000;
   const dur = feed.since ? Math.max(0, (Date.now() - Date.parse(feed.since)) / 3600_000) : null;
   return <div class={`${cls} w-alert${feed.active ? " on" : " off"}`}>
-    <div class="title">{feed.oblast}{stale && <span class="badge">дані застарілі</span>}</div>
+    <div class="title">{alertPlace(feed)}{stale && <span class="badge">дані застарілі</span>}</div>
     <div class="big">{feed.active ? (feed.level === "yellow" ? "🟡 Тривога" : "🔴 Тривога") : "🟢 Тривоги немає"}</div>
     <div class="sub">{feed.active ? [feed.since ? `з ${hhmm(feed.since)}${dur !== null && dur >= 0.25 ? ` · ${fmtHours(dur)}` : ""}` : "", levelText(feed.level), "пройдіть в укриття"].filter(Boolean).join(" · ") : feed.since ? `відбій о ${hhmm(feed.since)}` : ""}</div>
   </div>;
@@ -53,12 +53,12 @@ export function AlertOverlay({ feed }: { feed: AlertFeed | null }) {
   if (feed?.active) return <div class="alert-overlay on">
     <div class="alert-icon">🚨</div>
     <div class="alert-h">ПОВІТРЯНА ТРИВОГА</div>
-    <div class="alert-s">{feed.oblast}{feed.since ? ` · з ${hhmm(feed.since)}` : ""}{feed.level ? ` · ${levelText(feed.level)}` : ""}</div>
+    <div class="alert-s">{alertPlace(feed)}{feed.since ? ` · з ${hhmm(feed.since)}` : ""}{feed.level ? ` · ${levelText(feed.level)}` : ""}</div>
     <div class="alert-t">Пройдіть в укриття</div>
   </div>;
   if (clearedAt && Date.now() - clearedAt < 3 * 60_000) return <div class="alert-overlay off">
     <div class="alert-h">ВІДБІЙ ТРИВОГИ</div>
-    <div class="alert-s">{feed?.oblast ?? ""}</div>
+    <div class="alert-s">{feed ? alertPlace(feed) : ""}</div>
   </div>;
   return null;
 }

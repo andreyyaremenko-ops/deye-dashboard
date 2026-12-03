@@ -63,7 +63,7 @@ export async function registerWs(app: FastifyInstance, deps: AppDeps) {
     cleanups.push(deps.store.subscribeFeeds(async (key) => {
       const kind = feedMatches(key, location);
       if (!kind || !deps.feeds) return;
-      const data = kind === "alert" ? await deps.feeds.alertFor(location!.oblast) : await deps.feeds.getWeather(location!.lat, location!.lon);
+      const data = kind === "alert" ? await deps.feeds.alertFor(location) : await deps.feeds.getWeather(location!.lat, location!.lon);
       if (data) send({ type: "feed", name: kind, data });
     }));
     // облік підключених ТБ: heartbeat разом із ping; last_viewed_at у БД не частіше раз на 5 хв на екран і без очікування —

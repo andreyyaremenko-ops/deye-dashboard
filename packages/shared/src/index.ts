@@ -56,6 +56,9 @@ export const screenLocationSchema = z.object({
   lat: z.number().min(-90).max(90),
   lon: z.number().min(-180).max(180),
   oblast: z.string().max(60).nullable().default(null),
+  /** громада чи район для тривог (regionId ukrainealarm) усередині oblast; null — уся область */
+  regionId: z.string().max(12).nullish(),
+  regionName: z.string().max(120).nullish(),
 });
 export type ScreenLocation = z.infer<typeof screenLocationSchema>;
 

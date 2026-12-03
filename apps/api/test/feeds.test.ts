@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeTestApp, signUp, api, makeSuperadmin, type TestApp } from "./helpers.ts";
-import { alertsChanged, baseRegionIndex, buildRegionIndex, kyivToIso, learnRegions, parseAlerts, parseUkrainealarm, parseWebhookEvent, seedRegionIndex } from "../src/feeds/alerts.ts";
+import { alertRegionsOf, alertsChanged, oblastFromAlerts, regionChain, regionState, regionTree, baseRegionIndex, buildRegionIndex, kyivToIso, learnRegions, parseAlerts, parseUkrainealarm, parseWebhookEvent, seedRegionIndex } from "../src/feeds/alerts.ts";
 import { webhookSecret, webhookUrlFor } from "../src/feeds/hub.ts";
 import { OBLASTS } from "@deye/shared";
 import { parseWeather, weatherKey } from "../src/feeds/weather.ts";
@@ -197,7 +197,7 @@ describe("ukrainealarm: вебхук", () => {
       expect(events).toBe(1);
       const get = async () => (await t2.store.getFeed<{ oblasts: Record<string, { active: boolean; since: string | null; level: string | null }> }>("alerts"))!.oblasts["Сумська область"]!;
       expect(await get()).toMatchObject({ active: true, level: "yellow", since: "2026-09-14T17:00:00.000Z" });
-      expect(await hub.alertFor("Сумська область")).toMatchObject({ active: true, level: "yellow" });
+      expect(await hub.alertFor({ oblast: "Сумська область" })).toMatchObject({ active: true, level: "yellow" });
       // другий район червоний -> рівень області червоний, сповіщення
       await post({ regionId: 88126, status: "Activate", alarmType: "AIR", alertLevel: "Red", createdAt: "2026-09-14T17:10:00Z" });
       expect(events).toBe(2); expect(await get()).toMatchObject({ active: true, level: "red", since: "2026-09-14T17:00:00.000Z" });
@@ -345,5 +345,35 @@ describe("FeedHub, публічний екран і статистика", () =>
     expect(r.config.alertSounds).toBe(false);                // за замовчуванням екран мовчить
     const off = (await owner.patch(`/api/orgs/${orgId}/devices/${D}`, { alertSoc: null, alertPvPct: null })).json();
     expect([off.alertSoc, off.alertPvPct]).toEqual([null, null]);
+  });
+});
+
+describe("тривога по громаді", () => {
+  // Київська обл. (14) -> Броварський район (79) -> Баришівська громада; Бориспільський район (78) — сусідній
+  const tree = regionTree();
+  const bar = [...tree.values()].find((n) => n.name === "Баришівська територіальна громада")!;
+  const st = (alerts: Record<string, { since: string | null; level: "red" | "yellow" | null }>) => oblastFromAlerts(alerts);
+
+  it("ланцюжок громада -> район -> область, список для кабінету", () => {
+    expect(regionChain(bar.id)).toEqual([bar.id, "79", "14"]);
+    const ds = alertRegionsOf("Київська область");
+    expect(ds.find((d) => d.id === "79")?.communities.map((c) => c.id)).toContain(bar.id);
+    expect(alertRegionsOf("м. Київ")).toEqual([]);
+  });
+
+  it("тривога в сусідньому районі не стосується громади, у своєму районі чи всій області — стосується", () => {
+    const t = "2026-12-03T10:00:00.000Z";
+    expect(regionState(st({ "78": { since: t, level: "red" } }), bar.id)).toMatchObject({ active: false, since: null });
+    expect(regionState(st({ "79": { since: t, level: "yellow" } }), bar.id)).toMatchObject({ active: true, level: "yellow", since: t });
+    expect(regionState(st({ "14": { since: t, level: "red" } }), bar.id)).toMatchObject({ active: true, level: "red" });
+    expect(regionState(st({ [bar.id]: { since: t, level: "red" } }), "79")).toMatchObject({ active: false });   // громада не гасить і не вмикає район
+    // ubilling: мапи тривог немає — стан області
+    expect(regionState({ active: true, since: t }, bar.id)).toMatchObject({ active: true });
+  });
+
+  it("hub.alertFor бере громаду з локації екрана", async () => {
+    const hub = new FeedHub({ db: null as never, store: { getFeed: async () => ({ updatedAt: "x", oblasts: { "Київська область": st({ "78": { since: null, level: "red" } }) } }) } as never, log: { info() {}, warn() {} } });
+    expect(await hub.alertFor({ oblast: "Київська область" })).toMatchObject({ active: true });
+    expect(await hub.alertFor({ oblast: "Київська область", regionId: bar.id, regionName: bar.name })).toMatchObject({ active: false, region: bar.name });
   });
 });

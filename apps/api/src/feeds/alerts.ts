@@ -217,3 +217,53 @@ export function parseWebhookEvent(body: unknown, index: RegionIndex = seedRegion
   if (Array.isArray(b.activeAlertLevels)) for (const l of b.activeAlertLevels as { alertLevel?: unknown }[]) level = maxLevel(level, parseLevel(l?.alertLevel));
   return { regionId, oblasts: index.get(regionId) ?? [], active, at, level };
 }
+
+/** Вузол дерева регіонів ukrainealarm: State -> District -> Community. */
+export interface RegionNode { id: string; name: string; type: string; parent: string | null }
+let treeCache: Map<string, RegionNode> | null = null;
+/** Дерево з вбудованого дампу GET /api/v3/regions: адмінустрій (громади з 2020) майже не міняється. */
+export function regionTree(): Map<string, RegionNode> {
+  if (treeCache) return treeCache;
+  const m = new Map<string, RegionNode>();
+  const walk = (nodes: unknown, parent: string | null) => {
+    if (!Array.isArray(nodes)) return;
+    for (const n of nodes as { regionId?: unknown; regionName?: unknown; regionType?: unknown; regionChildIds?: unknown }[]) {
+      if (n?.regionId === undefined) continue;
+      const id = String(n.regionId);
+      m.set(id, { id, name: String(n.regionName ?? ""), type: String(n.regionType ?? ""), parent });
+      walk(n.regionChildIds, id);
+    }
+  };
+  walk((bundledRegions as { states?: unknown }).states, null);
+  return (treeCache = m);
+}
+
+/** Регіон і всі його предки (громада -> район -> область): тривога будь-якого з них стосується громади. */
+export function regionChain(id: string, tree = regionTree()): string[] {
+  const out: string[] = [];
+  for (let cur: string | null = id; cur && !out.includes(cur); cur = tree.get(cur)?.parent ?? null) out.push(cur);
+  return out;
+}
+
+export interface AlertDistrict { id: string; name: string; communities: { id: string; name: string }[] }
+/** Райони й громади області для вибору в кабінеті (за назвою, як у OBLASTS). */
+export function alertRegionsOf(oblast: string, tree = regionTree()): AlertDistrict[] {
+  const state = [...tree.values()].find((n) => n.type === "State" && oblastNamesFor(n.name, OBLASTS).includes(oblast));
+  if (!state) return [];
+  const kids = (id: string) => [...tree.values()].filter((n) => n.parent === id);
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "uk");
+  return kids(state.id).map((d) => ({ id: d.id, name: d.name, communities: kids(d.id).map((c) => ({ id: c.id, name: c.name })).sort(byName) })).sort(byName);
+}
+
+/**
+ * Стан тривоги для громади чи району: з активних тривог області лише ті, що оголошені на сам регіон або його предків.
+ * Без мапи тривог (джерело ubilling знає лише області) — стан області.
+ */
+export function regionState(o: OblastState, regionId: string, tree = regionTree()): OblastState {
+  if (!o.alerts) return o;
+  const chain = new Set(regionChain(regionId, tree));
+  const mine = Object.fromEntries(Object.entries(o.alerts).filter(([id]) => chain.has(id)));
+  const st = oblastFromAlerts(mine);
+  // час відбою знаємо лише для області; для громади беремо його, коли в області теж тихо
+  return st.active ? st : { ...st, since: o.active ? null : o.since };
+}

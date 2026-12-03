@@ -338,11 +338,14 @@ html, body { overflow-x: hidden; }
 @media (max-width: 760px) {
   .hide-m { display: none !important; } .show-m { display: inline-flex; }
   .top-row { padding: .5rem .8rem; gap: .5rem; } .top-row .brand { font-size: .95rem; }
-  .top-nav { padding: 0 .8rem .45rem; }
+  /* усі розділи видно одразу: прихований горизонтальний скрол на телефоні виглядав як обрізане меню */
+  .top-nav { padding: 0 .8rem .45rem; flex-wrap: wrap; overflow: visible; row-gap: .15rem; } .top-nav .tab { padding: .4rem .7rem; }
   .content { padding: .8rem; gap: .8rem; }
   .card { padding: .8rem .9rem; border-radius: 10px; }
   .card-h { flex-wrap: wrap; } .card-h h2 { font-size: 1rem; }
-  .row { flex-direction: column; align-items: stretch; } .row .field { min-width: 0; } .row .btn { width: 100%; justify-content: center; }
+  .row { flex-direction: column; align-items: stretch; } .row .field, .row.small .field { min-width: 0; flex: 0 0 auto; }
+  .row .field { width: 100%; } .field select { width: 100%; min-width: 0; }   /* довгі назви опцій не розпирають поле за край */
+  .row .btn { width: 100%; justify-content: center; }
   .btn { min-height: 44px; }   /* зручно для пальця */
   input:not([type=range]):not([type=checkbox]), select, textarea { font-size: 16px; }  /* iOS не зумить */
   /* таблиці -> картки */

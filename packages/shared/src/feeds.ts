@@ -20,6 +20,8 @@ export interface WeatherFeed {
 export interface AlertFeed {
   updatedAt: string;       // час останнього опитування джерела
   oblast: string;
+  /** громада чи район, якщо екран стежить за ним, а не за всією областю */
+  region?: string | null;
   active: boolean;
   /** початок поточного стану, якщо джерело його знає */
   since: string | null;
@@ -78,4 +80,9 @@ export function guessOblast(admin1: string | null | undefined): string | null {
   if (a.includes("севастополь")) return "Севастополь";
   const stem = a.replace(/\s*область.*$/, "").trim();
   return OBLASTS.find((o) => o.toLowerCase().startsWith(stem)) ?? null;
+}
+
+/** Підпис місця тривоги на екрані: громада/район коротко («… територіальна громада» -> «… громада»), інакше область. */
+export function alertPlace(feed: Pick<AlertFeed, "oblast" | "region">): string {
+  return feed.region ? feed.region.replace(/\s*територіальна громада$/, " громада").replace(/^м\.\s*(\S+) та .*$/, "м. $1") : feed.oblast;
 }

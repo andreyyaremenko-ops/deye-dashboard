@@ -6,7 +6,7 @@ import { requireUser } from "../auth/plugin.ts";
 import * as scr from "../screens/service.ts";
 import { deviceStats } from "../stats/counters.ts";
 import { isStale } from "../state/store.ts";
-import { parseWebhookEvent } from "../feeds/alerts.ts";
+import { alertRegionsOf, parseWebhookEvent } from "../feeds/alerts.ts";
 import { badRequest, forbidden } from "../lib/errors.ts";
 import { tokenParams, type Deps } from "./common.ts";
 
@@ -17,6 +17,11 @@ export async function publicRoutes(app: FastifyInstance, deps: Deps) {
   app.get("/api/health", async () => ({ ok: true, ts: new Date().toISOString() }));
   app.get("/api/radio", async () => RADIO_STATIONS);
   app.get("/api/oblasts", async () => OBLASTS);
+  // райони й громади області — вибір у кабінеті, за чим стежить віджет «Тривога»
+  app.get("/api/alert-regions", async (req) => {
+    const { oblast } = z.object({ oblast: z.string().min(1).max(60) }).parse(req.query);
+    return alertRegionsOf(oblast);
+  });
 
   // екран: конфіг, поточний стан пристроїв, погода/тривоги
   app.get("/api/public/screens/:token", async (req) => {
