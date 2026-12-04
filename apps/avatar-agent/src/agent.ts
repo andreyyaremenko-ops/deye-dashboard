@@ -7,6 +7,7 @@ import type { AvatarAgentEvent, AvatarAgentMsg } from "@deye/shared/avatar";
 import type { AgentConfig } from "./config.ts";
 import type { ChatMessage, Providers } from "./providers.ts";
 import { systemPrompt } from "./prompt.ts";
+import type { Play } from "./player.ts";
 
 /** Скільки реплік (гість + аватар) памʼятати в сесії. */
 const HISTORY = 12;
@@ -24,9 +25,11 @@ export class AvatarAgent {
   private p: Providers;
   private log: Log;
   private f: typeof fetch;
+  private play: Play | null;
 
-  constructor(cfg: AgentConfig, p: Providers, log: Log, f: typeof fetch = fetch) {
-    this.cfg = cfg; this.p = p; this.log = log; this.f = f;
+  /** play — стрім-режим: відповідь звучить локально (у віртуальний вихід, який захоплює OBS / слухає UE). */
+  constructor(cfg: AgentConfig, p: Providers, log: Log, f: typeof fetch = fetch, play: Play | null = null) {
+    this.cfg = cfg; this.p = p; this.log = log; this.f = f; this.play = play;
   }
 
   start() {
@@ -93,7 +96,9 @@ export class AvatarAgent {
 
       const mp3 = await this.p.speak(answer);
       const t3 = Date.now();
+      // файл їде на сервер і в стрім-режимі: якщо стрім упав, ТБ програє його сам
       await this.event(u.id, { kind: "reply", text: answer, audio: mp3 ? mp3.toString("base64") : null });
+      if (mp3 && this.play) void this.play(mp3).catch((e: Error) => this.log.warn(`локальне відтворення: ${e.message}`));
       this.log.info(`«${heard}» -> «${answer}»`, { stt: t1 - t0, llm: t2 - t1, tts: t3 - t2, total: Date.now() - t0 });
       return { stt: t1 - t0, llm: t2 - t1, tts: t3 - t2 };
     } catch (e) {

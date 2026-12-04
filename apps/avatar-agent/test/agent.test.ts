@@ -4,6 +4,8 @@ import { systemPrompt } from "../src/prompt.ts";
 import { loadConfig } from "../src/config.ts";
 import { AvatarAgent } from "../src/agent.ts";
 import { createProviders, type ChatMessage } from "../src/providers.ts";
+import { createPlayer, parsePlayCmd } from "../src/player.ts";
+import { readFileSync } from "node:fs";
 
 const venue: AvatarVenue = {
   screenName: "Кавʼярня «Сонях»", place: "Бориспіль",
@@ -99,5 +101,36 @@ describe("агент аватара", () => {
     expect(JSON.parse(String(calls[1]!.init.body)).model).toBe("gemma3");
     expect([...(await p.speak("Вітаю!"))!]).toEqual([9, 9]);
     expect(JSON.parse(String(calls[2]!.init.body))).toMatchObject({ input: "Вітаю!", response_format: "mp3" });
+  });
+});
+
+describe("стрім-режим: локальне відтворення", () => {
+  it("PLAY_CMD: {file} обовʼязковий; черга не накладає відповіді", async () => {
+    expect(() => parsePlayCmd("pw-play --target avatar")).toThrow(/\{file\}/);
+    const order: string[] = [];
+    const play = createPlayer("pw-play --target avatar {file}", async (argv) => {
+      expect(argv.slice(0, 3)).toEqual(["pw-play", "--target", "avatar"]);
+      const body = readFileSync(argv[3]!, "utf8");
+      order.push(`start ${body}`);
+      await new Promise((ok) => setTimeout(ok, body === "a" ? 30 : 1));
+      order.push(`end ${body}`);
+    });
+    await Promise.all([play(Buffer.from("a")), play(Buffer.from("b"))]);
+    expect(order).toEqual(["start a", "end a", "start b", "end b"]);
+  });
+
+  it("агент у стрім-режимі грає відповідь локально і все одно шле файл на сервер", async () => {
+    const played: string[] = [];
+    const posted: any[] = [];
+    const f = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).endsWith("/audio")) return new Response(new Uint8Array([1]));
+      posted.push(JSON.parse(String(init?.body)));
+      return Response.json({ ok: true });
+    }) as typeof fetch;
+    const agent = new AvatarAgent(loadConfig(env), { transcribe: async () => "Привіт", chat: async () => "Вітаю!", speak: async () => Buffer.from("voice") }, silent, f,
+      async (mp3) => { played.push(mp3.toString()); });
+    await agent.handle({ type: "utterance", id: "u9", sessionId: "s", screenId: "sc", mime: "audio/webm", venue });
+    expect(played).toEqual(["voice"]);
+    expect(posted.at(-1)).toMatchObject({ kind: "reply", audio: Buffer.from("voice").toString("base64") });
   });
 });

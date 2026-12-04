@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AVATAR_EVENT, startLive, TEST_ALERT_EVENT, TG_MESSAGE_EVENT, type LiveStore } from "./live.ts";
 import type { AvatarScreenMsg } from "@deye/shared/avatar";
+import { avatarVoiceInStream } from "./avatar.tsx";
 import { Widget } from "./widgets.tsx";
 import { Background, GradientBackground, isSingleMediaTv, rememberSingleMedia } from "./background.tsx";
 import { Plaque } from "./plaque.tsx";
@@ -205,7 +206,8 @@ export function App() {
   useEffect(() => {
     const on = (e: Event) => {
       const m = (e as CustomEvent<AvatarScreenMsg>).detail;
-      if (m.type !== "avatar_reply" || !m.url) return;
+      // голос уже в стрімі аватара: файл поверх нього звучав би вдруге і раніше за губи
+      if (m.type !== "avatar_reply" || !m.url || avatarVoiceInStream()) return;
       const url = m.url;
       avatarQueue.current = avatarQueue.current.then(async () => {
         const { alertVolume: vol, duckFor: duck } = latest.current;

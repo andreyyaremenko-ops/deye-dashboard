@@ -25,7 +25,10 @@ const RTC_RETRY_MS = 2000;
 
 const rtcCapable = () => typeof RTCPeerConnection === "function" && !/[?&]live=hls\b/.test(location.search);
 
-export function LiveWidget({ cls, props }: { cls: string; props: Record<string, unknown> }) {
+/** Що зараз показує віджет: для аватара — чи є відео і з якою затримкою (WebRTC < 1 с, HLS ~3–4 с). */
+export interface LiveView { online: boolean; mode: "rtc" | "hls" }
+
+export function LiveWidget({ cls, props, onView }: { cls: string; props: Record<string, unknown>; onView?: (v: LiveView) => void }) {
   const pathId = /^[a-z0-9]{16}$/.test(String(props.pathId ?? "")) ? String(props.pathId) : null;
   const name = String(props.name ?? "").trim();
   const sound = props.sound !== false;
@@ -76,6 +79,8 @@ export function LiveWidget({ cls, props }: { cls: string; props: Record<string, 
     return () => { dispatchEvent(new CustomEvent(LIVE_AUDIO, { detail: false })); };
   }, [online, sound]);
 
+  useEffect(() => { onView?.({ online: !!pathId && online, mode }); }, [online, mode, pathId]);
+
   if (!online && hide) return null;
   const player = !pathId || !online ? null
     : mode === "rtc"
@@ -88,7 +93,7 @@ export function LiveWidget({ cls, props }: { cls: string; props: Record<string, 
     <div class="cam-box">
       {!pathId ? <div class="cam-msg">трансляцію не вибрано</div>
         : player ?? <div class="cam-msg">{name ? `«${name}» — ` : ""}зараз не в ефірі</div>}
-      {plain && online && <div class="cam-tag live-tag">● наживо</div>}
+      {plain && online && props.tag !== false && <div class="cam-tag live-tag">● наживо</div>}
     </div>
   </div>;
 }

@@ -111,6 +111,16 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; co
 .av-speaking .av-core { animation: av-talk .35s ease-in-out infinite alternate; }
 .av-guest .av-ring { border-color: rgba(127,211,255,.35); }
 .av-off .av-core { filter: grayscale(1); opacity: .5; box-shadow: none; }
+/* аватар у стрім-режимі: відео на всю картку, підписи й QR поверх */
+.w-avatar.av-video { position: relative; padding: 0; justify-content: flex-end; }
+.av-stream { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; overflow: hidden; }
+.av-stream .w { padding: 0; border: 0; border-radius: 0; background: #000; height: 100%; }
+.av-stream .cam-box { height: 100%; }
+.av-video .av-name, .av-video .av-status { position: absolute; left: 1vw; z-index: 1; text-shadow: 0 .1vw .4vw rgba(0,0,0,.8); }
+.av-video .av-name { top: .8vw; } .av-video .av-status { top: 3vw; }
+.av-video .av-qr { position: absolute; right: .8vw; bottom: .8vw; width: 26%; z-index: 1; background: rgba(0,0,0,.45); padding: .5vw; border-radius: .8vw; }
+.av-video .av-qr .qr-cap { font-size: .9vw; }
+.av-video .av-bubble { position: relative; z-index: 1; margin: 0 .8vw .8vw; width: auto; background: rgba(10,18,32,.72); }
 @keyframes av-pulse { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.18); opacity: 0; } }
 @keyframes av-think { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 @keyframes av-talk { from { transform: scale(1); } to { transform: scale(1.06); } }

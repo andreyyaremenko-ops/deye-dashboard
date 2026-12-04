@@ -95,6 +95,21 @@ const HEX = /^#[0-9a-f]{6}$/i;
 /** Непрозорість картки меню у %; без власного значення — стандарт теми. */
 const bgAlpha = (p: Props, theme: Theme) => { const v = Number(p.bgAlpha); return p.bgAlpha !== undefined && p.bgAlpha !== "" && Number.isFinite(v) ? v : theme === "light" ? 70 : 55; };
 
+/** Вибір прямої трансляції організації (віджети live і avatar): pathId + назва трансляції в nameKey. */
+function StreamField({ ctx, label = "Трансляція", empty = "— виберіть —", nameKey = "name" }: { ctx: Ctx; label?: string; empty?: string; nameKey?: string }) {
+  const cur = String(ctx.p.pathId ?? "");
+  const known = ctx.streams.some((s) => s.pathId === cur);
+  return <Field label={label}>
+    {ctx.streams.length === 0
+      ? <p className="muted small">Ще немає трансляцій — створіть у розділі «Трансляції».</p>
+      : <select value={cur} onChange={(e) => { const s = ctx.streams.find((x) => x.pathId === e.currentTarget.value); ctx.set({ pathId: s?.pathId ?? "", [nameKey]: s?.name ?? "" }); }}>
+        <option value="">{empty}</option>
+        {ctx.streams.map((s) => <option key={s.id} value={s.pathId}>{s.name}{s.online ? " · в ефірі" : ""}</option>)}
+        {cur && !known && <option value={cur}>видалена трансляція</option>}
+      </select>}
+  </Field>;
+}
+
 const SETTINGS: Partial<Record<Widget["type"], (ctx: Ctx) => ReactNode>> = {
   qr: (ctx) => <>
     <Select ctx={ctx} k="mode" label="Тип" fallback="url" options={[["url", "посилання"], ["wifi", "Wi-Fi для гостей"]]} />
@@ -112,6 +127,8 @@ const SETTINGS: Partial<Record<Widget["type"], (ctx: Ctx) => ReactNode>> = {
   avatar: (ctx) => <>
     <div className="row small"><Text ctx={ctx} k="name" label="Імʼя аватара" placeholder="Соня" />{Card(ctx)}</div>
     <Text ctx={ctx} k="caption" label="Підпис під QR" placeholder="Відскануйте й поговоріть зі мною" />
+    <StreamField ctx={ctx} label="Відео аватара (необовʼязково)" empty="— без відео: анімоване коло —" nameKey="streamName" />
+    <Hint>Відео — пряма трансляція з ноута закладу (OBS захоплює вікно UE5 зі звуком, див. README агента). Поки вона в ефірі, віджет показує її, а голос іде зі стріму; без ефіру — анімоване коло й голос окремим файлом.</Hint>
     <Hint>Гість сканує QR телефоном і говорить, затиснувши кнопку; аватар відповідає голосом через телевізор і текстом на екрані. Він знає меню з віджетів цього екрана, стан світла й батареї та тривогу. Працює, поки на ноуті закладу запущено агента аватара; без нього віджет показує «Зараз відпочиваю». Голос на ТБ звучить із гучністю сповіщень і потребує, щоб звук було дозволено кнопкою пульта.</Hint>
   </>,
   web: (ctx) => <>
@@ -152,19 +169,8 @@ const SETTINGS: Partial<Record<Widget["type"], (ctx: Ctx) => ReactNode>> = {
     </div>
     <Hint>Показує звук радіо цього екрана — увімкніть радіо в налаштуваннях екрана. Станції без CORS ми програємо через свій сервер, щоб дістати спектр; якщо звуку немає, віджет плавно анімує сам і пише «без спектра». Орієнтовний розмір 34×26 %.</Hint>
   </>,
-  live: (ctx) => {
-    const cur = String(ctx.p.pathId ?? "");
-    const known = ctx.streams.some((s) => s.pathId === cur);
-    return <>
-      <Field label="Трансляція">
-        {ctx.streams.length === 0
-          ? <p className="muted small">Ще немає трансляцій — створіть у розділі «Трансляції».</p>
-          : <select value={cur} onChange={(e) => { const s = ctx.streams.find((x) => x.pathId === e.currentTarget.value); ctx.set({ pathId: s?.pathId ?? "", name: s?.name ?? "" }); }}>
-            <option value="">— виберіть —</option>
-            {ctx.streams.map((s) => <option key={s.id} value={s.pathId}>{s.name}{s.online ? " · в ефірі" : ""}</option>)}
-            {cur && !known && <option value={cur}>видалена трансляція</option>}
-          </select>}
-      </Field>
+  live: (ctx) => <>
+      <StreamField ctx={ctx} />
       <div className="row small">
         <Toggle ctx={ctx} k="sound" label="Звук" on="зі звуком (радіо на паузі)" off="без звуку" />
         <Select ctx={ctx} k="fit" label="Кадр" fallback="contain" options={[["contain", "вмістити цілком"], ["cover", "заповнити картку"]]} />
@@ -174,8 +180,7 @@ const SETTINGS: Partial<Record<Widget["type"], (ctx: Ctx) => ReactNode>> = {
         {Card(ctx)}
       </div>
       <Hint>Ведучий відкриває «Трансляції» на телефоні чи ноутбуці й натискає «Почати» — телевізор підхопить ефір за кілька секунд сам. Поки ефір зі звуком, радіо екрана на паузі. Для повного екрана — окрема сцена 100×100. На телевізорах, що тягнуть лише один медіаелемент, відеофон стане кадром.</Hint>
-    </>;
-  },
+    </>,
   camera: (ctx) => {
     const chosen = Array.isArray(ctx.p.cameras) ? (ctx.p.cameras as unknown[]).map(String) : [];
     const names = Array.isArray(ctx.p.names) ? (ctx.p.names as unknown[]).map(String) : [];

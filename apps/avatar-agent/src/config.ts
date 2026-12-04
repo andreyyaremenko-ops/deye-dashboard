@@ -9,6 +9,8 @@ export interface AgentConfig {
   avatarName: string;
   /** додаткові вказівки від закладу: тон, акції, чого не казати */
   persona: string;
+  /** стрім-режим: команда локального відтворення відповіді (PLAY_CMD), null — голос лише файлом на ТБ */
+  playCmd: string | null;
   stt: { baseUrl: string; apiKey: string; model: string; language: string };
   llm: { baseUrl: string; apiKey: string; model: string; maxTokens: number; temperature: number };
   tts:
@@ -38,6 +40,7 @@ export function loadConfig(env: Env = process.env): AgentConfig {
     agentToken: need("AGENT_TOKEN"),
     avatarName: env.AVATAR_NAME?.trim() ?? "",
     persona: env.AVATAR_PERSONA?.trim() ?? "",
+    playCmd: env.PLAY_CMD?.trim() || null,
     stt: { baseUrl: env.STT_BASE_URL ?? "https://api.openai.com/v1", apiKey: env.STT_API_KEY ?? openaiKey, model: env.STT_MODEL ?? "gpt-4o-transcribe", language: env.STT_LANGUAGE ?? "uk" },
     llm: {
       baseUrl: env.LLM_BASE_URL ?? "https://api.openai.com/v1", apiKey: env.LLM_API_KEY ?? openaiKey, model: env.LLM_MODEL ?? "gpt-4o-mini",

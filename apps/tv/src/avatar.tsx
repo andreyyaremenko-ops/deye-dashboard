@@ -1,12 +1,21 @@
 /**
- * Розмовний аватар, етап 1: замість відео — «обличчя» з анімацією стану, QR для гостя і текст відповіді.
+ * Розмовний аватар: QR для гостя, стан і текст відповіді. Обличчя — пряма трансляція з ноута закладу (props.pathId,
+ * UE5 через OBS -> MediaMTX), а поки її немає в ефірі — анімоване коло.
  * QR-квиток беремо в API і перепитуємо, коли він от-от зміниться; стан і відповіді приходять по WS (AVATAR_EVENT).
- * Голос відповіді програє app.tsx (той самий Web Audio, що й голосові з бота), тут лише картинка.
+ * Голос: у стрімі, коли той в ефірі (тоді app.tsx файл не грає — дивись avatarVoiceInStream), інакше app.tsx
+ * програє mp3 відповіді через Web Audio. Текст у стрім-режимі зʼявляється із затримкою стріму, щоб збігся з губами.
  */
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import qrcode from "qrcode-generator";
 import type { AvatarScreenMsg, AvatarState, AvatarTicketInfo } from "@deye/shared/avatar";
 import { AVATAR_EVENT } from "./live.ts";
+import { LiveWidget, type LiveView } from "./live.tsx";
+
+/** Скільки віджетів аватара зараз показують стрім в ефірі: тоді голос уже в ньому, і mp3 відповіді не грається. */
+let streamsLive = 0;
+export const avatarVoiceInStream = () => streamsLive > 0;
+/** Затримка картинки відносно сервера: WHEP — частки секунди, HLS (<id>/tv, сегменти по 1 с) — ~3–4 с. */
+const STREAM_DELAY_MS = { rtc: 700, hls: 3500 } as const;
 
 /** Скільки показувати відповідь після того, як вона мала б прозвучати. */
 const BUBBLE_EXTRA_MS = 12_000;
@@ -24,6 +33,15 @@ export function AvatarWidget({ cls, token, props }: { cls: string; token: string
   const [state, setState] = useState<AvatarState>("idle");
   const [bubble, setBubble] = useState<{ q: string; a: string; id: number } | null>(null);
   const refetch = useRef<() => void>(() => {});
+  const pathId = /^[a-z0-9]{16}$/.test(String(props.pathId ?? "")) ? String(props.pathId) : null;
+  const [view, setView] = useState<LiveView>({ online: false, mode: "rtc" });
+  const delay = useRef(0);
+  delay.current = view.online ? STREAM_DELAY_MS[view.mode] : 0;
+  useEffect(() => {
+    if (!view.online) return;
+    streamsLive++;
+    return () => { streamsLive--; };
+  }, [view.online]);
 
   // квиток для QR: перепитуємо, коли сервер каже; при помилці — за 30 с
   useEffect(() => {
@@ -54,10 +72,13 @@ export function AvatarWidget({ cls, token, props }: { cls: string; token: string
         return;
       }
       const id = Date.now();
-      setBubble({ q: m.transcript, a: m.text, id });
-      setState("speaking");
       clearTimeout(speakTimer);
-      speakTimer = window.setTimeout(() => setState((s) => (s === "speaking" ? "guest" : s)), speakMs(m.text));
+      // у стрім-режимі голос прийде на ТБ разом із картинкою, тобто пізніше: текст чекає на нього
+      speakTimer = window.setTimeout(() => {
+        setBubble({ q: m.transcript, a: m.text, id });
+        setState("speaking");
+        speakTimer = window.setTimeout(() => setState((s) => (s === "speaking" ? "guest" : s)), speakMs(m.text));
+      }, delay.current);
     };
     addEventListener(AVATAR_EVENT, on);
     return () => { removeEventListener(AVATAR_EVENT, on); clearTimeout(speakTimer); };
@@ -80,17 +101,23 @@ export function AvatarWidget({ cls, token, props }: { cls: string; token: string
   const offline = !!info && !info.online;
   const status = offline ? "Зараз відпочиваю" : info?.busy && state === "idle" ? "Розмовляю з гостем" : STATUS[state];
 
-  return <div class={`${cls} w-avatar av-${offline ? "off" : state}${props.card === false ? " menu-plain" : ""}`}>
-    <div class="av-face"><div class="av-ring" /><div class="av-core">{name ? name.slice(0, 1).toUpperCase() : "AI"}</div></div>
+  const face = <div class="av-face"><div class="av-ring" /><div class="av-core">{name ? name.slice(0, 1).toUpperCase() : "AI"}</div></div>;
+  const qr = url && svg ? <div class="av-qr"><div class="qr-box" dangerouslySetInnerHTML={{ __html: svg }} /><div class="qr-cap">{caption}</div></div> : null;
+  const talk = bubble
+    ? <div class="av-bubble" key={bubble.id}>
+        {bubble.q && <div class="av-q">— {bubble.q}</div>}
+        <div class="av-a">{bubble.a}</div>
+      </div>
+    : null;
+  const video = view.online;
+
+  return <div class={`${cls} w-avatar av-${offline ? "off" : state}${video ? " av-video" : ""}${props.card === false ? " menu-plain" : ""}`}>
+    {pathId && <div class="av-stream" style={video ? undefined : { display: "none" }}>
+      <LiveWidget cls="" props={{ pathId, sound: true, fit: "cover", card: false, whenOff: "hide", tag: false }} onView={setView} />
+    </div>}
+    {!video && face}
     {name && <div class="av-name">{name}</div>}
     {status && <div class="av-status">{status}</div>}
-    {bubble
-      ? <div class="av-bubble" key={bubble.id}>
-          {bubble.q && <div class="av-q">— {bubble.q}</div>}
-          <div class="av-a">{bubble.a}</div>
-        </div>
-      : url && svg
-        ? <div class="av-qr"><div class="qr-box" dangerouslySetInnerHTML={{ __html: svg }} /><div class="qr-cap">{caption}</div></div>
-        : null}
+    {video ? <>{qr}{talk}</> : talk ?? qr}
   </div>;
 }
