@@ -16,6 +16,7 @@ import { FeedHub, webhookSecret, webhookUrlFor } from "./feeds/hub.ts";
 import { mediamtxStatus } from "./live/status.ts";
 import { httpTelegramClient, type TelegramBot } from "./telegram/client.ts";
 import { sha256 } from "./lib/crypto.ts";
+import { parseAgentTokens } from "./routes/avatar.ts";
 
 const store = new RedisStateStore(config.REDIS_URL);
 // погода/тривоги: стартує після buildApp, щоб писати в app.log
@@ -39,6 +40,7 @@ const app = await buildApp({
   liveInternalPass: config.LIVE_INTERNAL_PASS,
   liveOnline: config.LIVE_INTERNAL_PASS ? mediamtxStatus(config.LIVE_MTX_API, config.LIVE_INTERNAL_PASS) : undefined,
   telegram,
+  avatarAgents: parseAgentTokens(config.AVATAR_AGENT_TOKENS),
   mediaRoot: config.MEDIA_ROOT,
   mono: config.MONO_TOKEN ? createMonoClient(config.MONO_TOKEN, config.MONO_API) : null,
   imageProviders: [config.XAI_API_KEY && "xai", config.OPENAI_API_KEY && "openai"].filter((x): x is string => !!x),

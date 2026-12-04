@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./alerts": "./src/alerts.ts",
+    "./avatar": "./src/avatar.ts",
     "./brand": "./src/brand.ts",
     "./chart": "./src/chart.ts",
     "./energy": "./src/energy.ts",

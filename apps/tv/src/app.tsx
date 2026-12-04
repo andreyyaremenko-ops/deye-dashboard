@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { startLive, TEST_ALERT_EVENT, TG_MESSAGE_EVENT, type LiveStore } from "./live.ts";
+import { AVATAR_EVENT, startLive, TEST_ALERT_EVENT, TG_MESSAGE_EVENT, type LiveStore } from "./live.ts";
+import type { AvatarScreenMsg } from "@deye/shared/avatar";
 import { Widget } from "./widgets.tsx";
 import { Background, GradientBackground, isSingleMediaTv, rememberSingleMedia } from "./background.tsx";
 import { Plaque } from "./plaque.tsx";
@@ -197,6 +198,26 @@ export function App() {
     };
     addEventListener(TG_MESSAGE_EVENT, on);
     return () => removeEventListener(TG_MESSAGE_EVENT, on);
+  }, []);
+  // Голос розмовного аватара: по черзі, з притишенням радіо. Гучність — як у сповіщень. Якщо звук ще не дозволено
+  // пультом, відповідь лишається текстом у віджеті, а внизу — підказка.
+  const avatarQueue = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => {
+    const on = (e: Event) => {
+      const m = (e as CustomEvent<AvatarScreenMsg>).detail;
+      if (m.type !== "avatar_reply" || !m.url) return;
+      const url = m.url;
+      avatarQueue.current = avatarQueue.current.then(async () => {
+        const { alertVolume: vol, duckFor: duck } = latest.current;
+        if (!chimesReady()) { setToast({ kind: "tg", text: "🔇 Аватар відповідає текстом — натисніть будь-яку кнопку пульта, щоб увімкнути його голос", ms: 10_000 }); return; }
+        const ms = await playUrl(url, vol);
+        if (!ms) return;
+        duck(ms);
+        await new Promise((ok) => window.setTimeout(ok, ms + 300));
+      }).catch(() => {});
+    };
+    addEventListener(AVATAR_EVENT, on);
+    return () => removeEventListener(AVATAR_EVENT, on);
   }, []);
   // звук (Web Audio) дозволяється першою кнопкою пульта — завжди, не лише з увімкненими сповіщеннями: голосові з бота
   useEffect(() => {

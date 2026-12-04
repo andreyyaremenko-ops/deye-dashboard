@@ -92,6 +92,30 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; co
 .qr-box svg { width: 100%; height: 100%; display: block; }
 .qr-cap { font-size: 1.4vw; text-align: center; font-weight: 600; }
 
+/* розмовний аватар (етап 1): обличчя-коло, стан, QR або відповідь */
+.w-avatar { align-items: center; justify-content: flex-start; gap: .7vw; text-align: center; overflow: hidden; }
+.av-face { position: relative; width: 7vw; height: 7vw; flex: none; margin-top: .4vw; }
+.av-core { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 2.6vw; font-weight: 700; color: #fff; background: radial-gradient(circle at 35% 30%, #7fd3ff, #2a6fdb 60%, #1b3f8f); box-shadow: 0 0 1.5vw rgba(80,160,255,.45); }
+.av-ring { position: absolute; left: -.5vw; top: -.5vw; right: -.5vw; bottom: -.5vw; border-radius: 50%; border: .25vw solid rgba(127,211,255,.0); }
+.av-name { font-size: 1.6vw; font-weight: 700; }
+.av-status { font-size: 1.25vw; opacity: .85; }
+.av-qr { display: flex; flex-direction: column; align-items: center; gap: .6vw; width: 70%; min-height: 0; }
+.av-qr .qr-box { width: 100%; max-height: none; }
+.av-bubble { background: rgba(255,255,255,.1); border-radius: 1vw; padding: .8vw 1vw; width: 100%; text-align: left; animation: av-in .4s ease-out; }
+.theme-light .av-bubble { background: rgba(0,0,0,.06); }
+.av-q { font-size: 1.1vw; opacity: .7; margin-bottom: .4vw; font-style: italic; }
+.av-a { font-size: 1.5vw; line-height: 1.3; font-weight: 500; }
+.av-listening .av-ring { border-color: rgba(127,211,255,.8); animation: av-pulse 1.1s ease-in-out infinite; }
+.av-thinking .av-core { animation: av-think 1.4s ease-in-out infinite; }
+.av-speaking .av-core { animation: av-talk .35s ease-in-out infinite alternate; }
+.av-guest .av-ring { border-color: rgba(127,211,255,.35); }
+.av-off .av-core { filter: grayscale(1); opacity: .5; box-shadow: none; }
+@keyframes av-pulse { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.18); opacity: 0; } }
+@keyframes av-think { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@keyframes av-talk { from { transform: scale(1); } to { transform: scale(1.06); } }
+@keyframes av-in { from { opacity: 0; transform: translateY(.6vw); } to { opacity: 1; transform: none; } }
+
 /* режим відключення */
 .w.outage.w-grid { border-color: rgba(229,72,77,.7); } .w.outage.w-grid .big { color: #ff8a8e; }
 .w.w-battery.low .fill { background: linear-gradient(90deg, #f2b21b, #ffd36b); } .w.w-battery.crit .fill { background: linear-gradient(90deg, #e5484d, #ff8a8e); }

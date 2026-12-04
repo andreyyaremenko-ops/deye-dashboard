@@ -23,6 +23,7 @@ const schema = z.object({
   // ключі AI використовує воркер; API лише знає, які провайдери доступні (для вибору в кабінеті)
   XAI_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
+  AVATAR_AGENT_TOKENS: z.string().default(""),          // агенти розмовного аватара на ноутах закладів: "orgId=токен,orgId2=токен2"
   PUBLIC_URL: z.string().default("http://localhost:5173"),
   BETTER_AUTH_SECRET: z.string().default("dev-secret-change-me-please-32-bytes"),
   GOOGLE_CLIENT_ID: z.string().optional(),

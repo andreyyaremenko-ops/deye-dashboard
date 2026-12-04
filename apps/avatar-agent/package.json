@@ -1,0 +1,21 @@
+{
+  "name": "@deye/avatar-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Агент розмовного аватара на ноуті закладу: STT -> LLM -> TTS, підключається до SunHunter TV",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --experimental-strip-types src/index.ts",
+    "dev": "node --env-file-if-exists=.env --watch --experimental-strip-types src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@deye/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}

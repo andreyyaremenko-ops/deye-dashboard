@@ -14,6 +14,7 @@ import { Broadcaster, LiveList } from "./pages/Live.tsx";
 import { Members, Settings } from "./pages/Members.tsx";
 import { Landing } from "./pages/Landing.tsx";
 import { Admin } from "./pages/Admin.tsx";
+import { Talk } from "./pages/Talk.tsx";
 import { flushPending, pageView } from "./analytics.ts";
 import { isPublicPath, titleFor } from "./seo.ts";
 import { CONTENT, langOfPath } from "./landing/content.ts";
@@ -38,6 +39,9 @@ export function App() {
     pageView(loc);
   }, [loc]);
 
+  // розмова з аватаром: гість із QR на телевізорі, без логіну
+  const talk = /^\/a\/([A-Za-z0-9_-]{8,40})\/?$/.exec(loc);
+  if (talk) return <Talk ticket={talk[1]!} />;
   // лендінг не чекає /api/me: пререндерена розмітка гідрується одразу, кнопка «Кабінет» зʼявиться після відповіді
   if (isPublicPath(loc)) return <Landing me={me ?? null} lang={langOfPath(loc)} />;
   if (me === undefined) return <div className="auth"><p className="muted">Завантаження…</p></div>;

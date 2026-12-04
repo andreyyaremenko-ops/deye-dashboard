@@ -6,6 +6,7 @@ import { CONTENT, langOfPath } from "./landing/content.ts";
 export function isPublicPath(path: string) { return path === "/" || path === "/landing" || path === "/en" || path === "/en/"; }
 export function titleFor(path: string): string {
   if (isPublicPath(path)) return CONTENT[langOfPath(path)].meta.title;
+  if (path.startsWith("/a/")) return "Розмова з аватаром";
   if (path.startsWith("/login")) return `Вхід — ${PRODUCT_NAME}`;
   if (path.startsWith("/signup")) return `Реєстрація — ${PRODUCT_NAME}`;
   if (path.startsWith("/admin")) return `Адміністрування — ${PRODUCT_NAME}`;

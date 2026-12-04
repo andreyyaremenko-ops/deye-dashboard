@@ -48,6 +48,10 @@ export interface AppDeps {
   anenjiSessions?: () => import("./anenji/session.ts").SessionInfo[];
   /** пристрої, що шлють готові метрики в JSON по UDP — для адмінки */
   udpSenders?: () => import("./udpjson/server.ts").UdpSenderInfo[];
+  /** розмовний аватар: sha256(токен агента) -> orgId (AVATAR_AGENT_TOKENS); порожньо — агентів немає, QR не показується */
+  avatarAgents?: Map<string, string>;
+  /** стан аватара в памʼяті (тести підміняють, щоб керувати часом) */
+  avatarHub?: import("./avatar/hub.ts").AvatarHub;
   /** геокодер для кабінету (Open-Meteo) */
   geocodeBase?: string;
   logger?: boolean | object;

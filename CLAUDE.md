@@ -232,3 +232,13 @@ cd apps/tv && npx vite build --config vite.config.ts --base=/ --outDir /tmp/tvpr
 - Секрети тільки через env; `.env.example` тримати актуальним.
 - Не вигадувати бібліотеки: перевіряти `npm view <pkg> version`.
 - Спілкування з користувачем українською.
+- Розмовний аватар, етап 1 (2026-12-04): гість сканує QR віджета `avatar` на ТБ -> `/a/<квиток>` (сторінка кабінету без логіну,
+  `apps/web/src/pages/Talk.tsx`), затискає кнопку й говорить; запис MediaRecorder (webm/opus, у Safari mp4) іде сирим тілом на
+  `POST /api/public/avatar/sessions/:sid/speak`, і запит чекає відповіді агента. Агент — `apps/avatar-agent` на ноуті закладу
+  (Node без залежностей): сам дзвонить на `WS /ws/avatar/agent?token=` (NAT, портів не відкривати), бере аудіо й шле відповідь HTTP
+  з тим самим токеном, бо `maxPayload` WS 1 КБ. STT/LLM/TTS — OpenAI-сумісні API (OpenAI, xAI, Ollama, speaches) або ElevenLabs,
+  усе в .env агента. Відповідь: mp3 -> `/media/voice/avatar-*.mp3` (`saveVoice`, живе добу) -> WS `avatar_reply` -> ТБ показує
+  текст у віджеті і грає голос як голосові з бота (Web Audio, гучність сповіщень, притишення радіо). Стан аватара — у памʼяті API
+  (`avatar/hub.ts`, процес один): QR-квиток міняється щохвилини, живе 3 хв і одноразовий; одна сесія на екран, гасне після 2 хв
+  тиші або 10 хв загалом. Аватар знає те, що показує екран: меню віджетів, стан станції, тривогу (`avatar/context.ts`).
+  Токени агентів поки в `AVATAR_AGENT_TOKENS` ("orgId=токен"), без кабінету. Далі: стрім аватара з UE5 через MediaMTX замість «обличчя».
