@@ -8,6 +8,7 @@ import { h264Supported, publish, WhipError, type WhipSession } from "../live/whi
 export function LiveList({ org }: { org: Org }) {
   const [list, setList] = useState<LiveStream[] | null>(null);
   const canEdit = org.role !== "staff";
+  const [obs, setObs] = useState<string | null>(null);   // трансляція, для якої показано адресу й ключ для OBS
   const load = async () => setList(await api.get<LiveStream[]>(`/api/orgs/${org.id}/live`));
   // статус ефіру міняється з телефона ведучого — оновлюємо список
   useEffect(() => { void load(); const t = setInterval(() => void load().catch(() => {}), 10_000); return () => clearInterval(t); }, [org.id]);
@@ -37,11 +38,27 @@ export function LiveList({ org }: { org: Org }) {
           <td><Link href={`/o/${org.id}/live/${s.id}`} className="dev-name">{s.name}</Link> {s.online && <span className="pill pill-live">в ефірі</span>}</td>
           <td className="actions">
             <Link href={`/o/${org.id}/live/${s.id}`} className="btn btn-sm btn-primary">● Вести</Link>
+            {canEdit && <Btn kind="ghost" onClick={() => setObs(obs === s.id ? null : s.id)} title="Адреса й ключ для OBS чи іншої програми з WHIP">Для OBS</Btn>}
             {canEdit && <Btn kind="ghost" onClick={() => rotate.run(s)} title="Новий ключ публікації">Новий ключ</Btn>}
             {canEdit && <Btn kind="ghost" onClick={() => del.run(s)}>Видалити</Btn>}
           </td>
-        </tr>)}</tbody></table>}
+        </tr>).flatMap((row, i) => {
+          const s = list[i]!;
+          return obs !== s.id ? [row] : [row, <tr key={`${s.id}-obs`}><td colSpan={2}><ObsInfo s={s} /></td></tr>];
+        })}</tbody></table>}
   </Card>;
+}
+
+/** Налаштування для OBS: Трансляція → сервіс WHIP, сервер і Bearer-токен. */
+function ObsInfo({ s }: { s: LiveStream }) {
+  const url = new URL(s.whipUrl, location.origin).href;
+  const [copied, setCopied] = useState("");
+  const copy = (what: string, v: string) => { void navigator.clipboard?.writeText(v).then(() => { setCopied(what); setTimeout(() => setCopied(""), 1500); }); };
+  return <div className="small">
+    <p className="muted">OBS 30+: Налаштування → Трансляція → сервіс <b>WHIP</b>. Ключ нікому не передавайте; якщо він потрапив не туди — натисніть «Новий ключ».</p>
+    <p>Сервер: <code>{url}</code> <Btn kind="ghost" onClick={() => copy("url", url)}>{copied === "url" ? "Скопійовано" : "Копіювати"}</Btn></p>
+    <p>Bearer-токен: <code>{s.publishKey}</code> <Btn kind="ghost" onClick={() => copy("key", s.publishKey)}>{copied === "key" ? "Скопійовано" : "Копіювати"}</Btn></p>
+  </div>;
 }
 
 type Phase = "idle" | "connecting" | "live" | "reconnecting";
