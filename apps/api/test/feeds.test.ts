@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeTestApp, signUp, api, makeSuperadmin, type TestApp } from "./helpers.ts";
@@ -375,5 +375,25 @@ describe("тривога по громаді", () => {
     const hub = new FeedHub({ db: null as never, store: { getFeed: async () => ({ updatedAt: "x", oblasts: { "Київська область": st({ "78": { since: null, level: "red" } }) } }) } as never, log: { info() {}, warn() {} } });
     expect(await hub.alertFor({ oblast: "Київська область" })).toMatchObject({ active: true });
     expect(await hub.alertFor({ oblast: "Київська область", regionId: bar.id, regionName: bar.name })).toMatchObject({ active: false, region: bar.name });
+  });
+});
+
+describe("фонові задачі стрічок (інцидент 2026-12-10)", () => {
+  it("база недоступна: refreshWeatherAll з таймера лише пише в журнал, без непідхопленої відмови", async () => {
+    const warns: unknown[] = []; const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown) => unhandled.push(e);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const hub = new FeedHub({ db: { execute: async () => { throw new Error("read ECONNRESET"); } } as never, store: {} as never,
+        alertsUrl: null, log: { info() {}, warn: (o: unknown) => warns.push(o) } });
+      vi.useFakeTimers();
+      hub.start();
+      await vi.advanceTimersByTimeAsync(6000);   // перше оновлення погоди — через 5 с після старту
+      hub.stop();
+      vi.useRealTimers();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(warns).toEqual([expect.objectContaining({ task: "refreshWeatherAll", err: expect.stringContaining("ECONNRESET") })]);
+      expect(unhandled).toEqual([]);
+    } finally { vi.useRealTimers(); process.off("unhandledRejection", onUnhandled); }
   });
 });

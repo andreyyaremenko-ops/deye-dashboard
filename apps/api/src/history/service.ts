@@ -7,7 +7,7 @@
  * у time_bucket і в нашому date_bin один — 2000-01-01. Якщо ролапів немає (PGlite у тестах,
  * Postgres без Timescale), усе працює як раніше, просто повільніше.
  */
-import { sql, eq, and, lt, inArray } from "drizzle-orm";
+import { sql, eq, and, lt, gte } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { devices, organizations, plans, telemetry } from "../db/schema.ts";
 import { badRequest, conflict } from "../lib/errors.ts";
@@ -112,7 +112,21 @@ export async function historyWindow(db: Db, orgId: string, from: Date, to: Date)
   return { from: from < minFrom ? minFrom : from, to, days };
 }
 
-/** Ретенція за тарифом: раз на добу видаляємо розпарсені метрики старші за history_days (мінімум 2 доби для екрана). */
+/** Скільки рядків зачепив запит: postgres-js кладе це в count, PGlite — в affectedRows. */
+const affected = (res: unknown): number => {
+  const r = res as { count?: number; affectedRows?: number };
+  return r.count ?? r.affectedRows ?? 0;
+};
+
+const RETENTION_STEP_MS = 3600_000;
+
+/**
+ * Ретенція за тарифом: раз на добу видаляємо розпарсені метрики старші за history_days (мінімум 2 доби для екрана).
+ *
+ * Лише короткими запитами: один пристрій, одна година, без returning. Один DELETE на всю hypertable роздував процес
+ * Postgres на ~9 МБ/с (понад 4 ГБ на 80 тис. рядків) і вішав увесь сервер (інцидент 2026-12-13). Нижня й верхня межа
+ * часу лишають у плані один чанк замість усіх, а памʼять звільняється після кожного кроку.
+ */
 export async function runRetention(db: Db, now = new Date()) {
   const rows = await db.select({ deviceId: devices.id, limits: plans.limits, orgId: devices.orgId })
     .from(devices).leftJoin(organizations, eq(devices.orgId, organizations.id)).leftJoin(plans, eq(organizations.planId, plans.id));
@@ -124,8 +138,25 @@ export async function runRetention(db: Db, now = new Date()) {
   }
   for (const [days, ids] of groups) {
     const cutoff = new Date(now.getTime() - days * 86400_000);
-    const res = await db.delete(telemetry).where(and(inArray(telemetry.deviceId, ids), lt(telemetry.time, cutoff))).returning({ t: telemetry.time });
-    deleted += res.length;
+    for (const id of ids) deleted += await deleteBefore(db, id, cutoff);
+  }
+  return deleted;
+}
+
+/** Видаляє телеметрію пристрою до cutoff погодинно; порожні проміжки перескакує. */
+async function deleteBefore(db: Db, deviceId: string, cutoff: Date): Promise<number> {
+  const oldest = async (from?: Date): Promise<Date | null> => {
+    const [r] = await db.select({ t: sql<Date | string | null>`min(${telemetry.time})` }).from(telemetry)
+      .where(and(eq(telemetry.deviceId, deviceId), lt(telemetry.time, cutoff), from ? gte(telemetry.time, from) : undefined));
+    return r?.t ? new Date(r.t) : null;
+  };
+  let deleted = 0;
+  let from = await oldest();
+  while (from && from < cutoff) {
+    const to: Date = new Date(Math.min((Math.floor(from.getTime() / RETENTION_STEP_MS) + 1) * RETENTION_STEP_MS, cutoff.getTime()));
+    const n = affected(await db.delete(telemetry).where(and(eq(telemetry.deviceId, deviceId), gte(telemetry.time, from), lt(telemetry.time, to))));
+    deleted += n;
+    from = n ? to : await oldest(to);
   }
   return deleted;
 }

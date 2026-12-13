@@ -27,6 +27,13 @@ const feeds = new FeedHub({ db, store, alertsUrl: config.ALERTS_URL === "off" ? 
 const telegram: TelegramBot | null = config.TELEGRAM_BOT_TOKEN
   ? { client: httpTelegramClient(config.TELEGRAM_BOT_TOKEN), secret: sha256("telegram-webhook:" + config.TELEGRAM_BOT_TOKEN).slice(0, 40), info: { username: null } }
   : null;
+// Страховка: тимчасовий збій (база ще стартує після аварійного перезавантаження сервера) у забутому промісі не має
+// валити весь API — Docker тоді перезапускав контейнер і залишав зайняті порти (інцидент 2026-12-10). Лише в журнал.
+let appRef: { log: { error: (o: object, m: string) => void } } | null = null;
+process.on("unhandledRejection", (err) => {
+  const msg = { err: err instanceof Error ? err.stack ?? err.message : String(err) };
+  if (appRef) appRef.log.error(msg, "unhandled rejection"); else console.error("unhandled rejection", msg.err);
+});
 let anenji: ReturnType<typeof startAnenjiServer> | null = null;
 let udpJson: ReturnType<typeof startUdpJsonServer> | null = null;
 const app = await buildApp({
@@ -46,6 +53,7 @@ const app = await buildApp({
   imageProviders: [config.XAI_API_KEY && "xai", config.OPENAI_API_KEY && "openai"].filter((x): x is string => !!x),
   logger: { level: config.NODE_ENV === "production" ? "info" : "debug" },
 });
+appRef = app;
 feeds.start();
 // вебхук реєструємо при кожному старті: адреса й секрет можуть змінитись разом із доменом чи токеном
 if (telegram) {

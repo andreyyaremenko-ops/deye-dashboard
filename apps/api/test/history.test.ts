@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { makeTestApp, signUp, api, makeSuperadmin, type TestApp } from "./helpers.ts";
 import { organizations, plans, telemetry } from "../src/db/schema.ts";
@@ -68,5 +68,28 @@ describe("історія і ретенція за тарифом", () => {
     await t.db.update(organizations).set({ planId: "lite" }).where(eq(organizations.id, orgId));
     const deleted = await runRetention(t.db);
     expect(deleted).toBe(1); // лише 10-денний рядок, 48 год лишаються
+  });
+
+  it("ретенція видаляє короткими запитами: один пристрій, не більше години, з обома межами часу", async () => {
+    const now = new Date("2026-12-13T18:49:56Z"), cutoff = now.getTime() - 2 * 86400_000;
+    await t.db.delete(telemetry);
+    const at = (ms: number, metric = "pv_w") => ({ time: new Date(ms), deviceId: D, metric, value: 1 });
+    // 5 годин поспіль, велика перерва (місяць тому), рядок рівно на межі й свіжий — останні два лишаються
+    const old = [0.5, 1.5, 2.5, 3.5, 4.5].map((h) => at(cutoff - h * 3600_000));
+    await t.db.insert(telemetry).values([...old, at(cutoff - 30 * 86400_000), at(cutoff - 1), at(cutoff), at(now.getTime())]);
+    const ranges: unknown[][] = [];
+    const orig = t.db.delete.bind(t.db);
+    const spy = vi.spyOn(t.db, "delete").mockImplementation(((tbl: typeof telemetry) => {
+      const q = orig(tbl); const where = q.where.bind(q);
+      q.where = ((w: Parameters<typeof where>[0]) => { const r = where(w); ranges.push(r.toSQL().params); return r; }) as typeof q.where;
+      return q;
+    }) as typeof t.db.delete);
+    try { expect(await runRetention(t.db, now)).toBe(7); } finally { spy.mockRestore(); }
+    expect(ranges.length).toBeLessThanOrEqual(10);   // місячну перерву перескочено, а не пройдено погодинно
+    for (const [id, from, to] of ranges) {
+      expect(id).toBe(D);
+      expect(new Date(to as string).getTime() - new Date(from as string).getTime()).toBeLessThanOrEqual(3600_000);
+    }
+    expect((await t.db.select().from(telemetry)).map((r) => r.time.getTime()).sort()).toEqual([cutoff, now.getTime()]);
   });
 });

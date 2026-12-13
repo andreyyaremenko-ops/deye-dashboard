@@ -41,6 +41,9 @@ services:
       -c shared_buffers=2GB -c effective_cache_size=5GB -c work_mem=24MB -c maintenance_work_mem=512MB
       -c max_worker_processes=32 -c max_parallel_workers=8 -c max_parallel_workers_per_gather=4
     shm_size: 1gb
+    # запит, що роздувся, має впасти сам, а не повісити весь сервер (інцидент 2026-12-13); swap базі не даємо
+    mem_limit: 5g
+    memswap_limit: 5g
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U deye"]

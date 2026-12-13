@@ -67,22 +67,27 @@ export class FeedHub {
     if (this.o.alertsUrl !== null && this.o.alertsKey && this.o.webhookUrl) {
       // офіційне джерело через вебхук: підписка, повна синхронізація через 30 с, далі контрольна раз на 30 хв.
       // Запити рознесені в часі: API віддає 401 на щільні серії запитів з одним ключем.
-      setTimeout(() => void this.subscribeWebhook(), 5000);
-      setTimeout(() => void this.refreshAlerts(), 30_000);
-      setTimeout(() => void this.loadRegions(), FeedHub.REGIONS_DELAY_MS);
-      this.timers.push(setInterval(() => void this.refreshAlerts(), 30 * 60_000));
+      setTimeout(() => this.bg("subscribeWebhook", () => this.subscribeWebhook()), 5000);
+      setTimeout(() => this.bg("refreshAlerts", () => this.refreshAlerts()), 30_000);
+      setTimeout(() => this.bg("loadRegions", () => this.loadRegions()), FeedHub.REGIONS_DELAY_MS);
+      this.timers.push(setInterval(() => this.bg("refreshAlerts", () => this.refreshAlerts()), 30 * 60_000));
       // між синхронізаціями оновлюємо updatedAt, щоб екран не вважав дані застарілими, поки джерело живе
-      this.timers.push(setInterval(() => void this.touchAlerts(), 2 * 60_000));
+      this.timers.push(setInterval(() => this.bg("touchAlerts", () => this.touchAlerts()), 2 * 60_000));
     } else if (this.o.alertsUrl !== null) {
-      void this.refreshAlerts();
-      if (this.o.alertsKey) setTimeout(() => void this.loadRegions(), FeedHub.REGIONS_DELAY_MS);
-      this.timers.push(setInterval(() => void this.refreshAlerts(), this.o.alertsKey ? UKRAINEALARM_STATUS_MS : ALERTS_REFRESH_MS));
+      this.bg("refreshAlerts", () => this.refreshAlerts());
+      if (this.o.alertsKey) setTimeout(() => this.bg("loadRegions", () => this.loadRegions()), FeedHub.REGIONS_DELAY_MS);
+      this.timers.push(setInterval(() => this.bg("refreshAlerts", () => this.refreshAlerts()), this.o.alertsKey ? UKRAINEALARM_STATUS_MS : ALERTS_REFRESH_MS));
     }
-    this.timers.push(setInterval(() => void this.refreshWeatherAll(), WEATHER_REFRESH_MS));
-    setTimeout(() => void this.refreshWeatherAll(), 5000);
+    this.timers.push(setInterval(() => this.bg("refreshWeatherAll", () => this.refreshWeatherAll()), WEATHER_REFRESH_MS));
+    setTimeout(() => this.bg("refreshWeatherAll", () => this.refreshWeatherAll()), 5000);
     return this;
   }
   stop() { for (const t of this.timers) clearInterval(t); this.timers = []; }
+  /** Фонова задача стрічки: збій (база ще не піднялась після перезавантаження сервера, мережа) лише в журнал.
+   *  Непідхоплена відмова з setInterval валила весь процес API (інцидент 2026-12-10). */
+  private bg(name: string, fn: () => Promise<unknown>) {
+    fn().catch((err: unknown) => this.o.log.warn({ err: String(err), task: name }, "feeds: фонова задача впала"));
+  }
 
   private async getJson(url: string, headers: Record<string, string> = {}): Promise<unknown> {
     const r = await this.fetchImpl(url, { signal: AbortSignal.timeout(10_000), headers: { "user-agent": "SunHunterTV/1.0 (+https://tv.sun-hunter.men)", ...headers } });
