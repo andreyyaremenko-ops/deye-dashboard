@@ -51,7 +51,12 @@ const app = await buildApp({
   mediaRoot: config.MEDIA_ROOT,
   mono: config.MONO_TOKEN ? createMonoClient(config.MONO_TOKEN, config.MONO_API) : null,
   imageProviders: [config.XAI_API_KEY && "xai", config.OPENAI_API_KEY && "openai"].filter((x): x is string => !!x),
-  logger: { level: config.NODE_ENV === "production" ? "info" : "debug" },
+  logger: {
+    level: config.NODE_ENV === "production" ? "info" : "debug",
+    // ключ сповіщень моніторингу може бути в шляху (/api/hooks/notify/<ключ>) — у журнал лише маска
+    serializers: { req: (r: { method: string; url: string; host?: string; ip?: string; socket?: { remotePort?: number } }) => ({
+      method: r.method, url: redactNotifyUrl(r.url), host: r.host, remoteAddress: r.ip, remotePort: r.socket?.remotePort }) },
+  },
 });
 appRef = app;
 feeds.start();
@@ -87,6 +92,7 @@ client.on("message", (topic, payload) => { void dispatch(ingest, topic, payload)
 
 // ретенція за тарифом: раз на добу (перший запуск через 5 хв після старту)
 import { runRetention } from "./history/service.ts";
+import { redactNotifyUrl } from "./routes/notify.ts";
 setTimeout(() => {
   const run = () => runRetention(db).then((n) => app.log.info({ deleted: n }, "retention")).catch((e) => app.log.warn({ err: String(e) }, "retention failed"));
   const mailer = createMailer((m) => app.log.info({ mail: m }));

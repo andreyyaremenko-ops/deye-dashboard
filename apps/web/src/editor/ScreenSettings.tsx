@@ -36,6 +36,8 @@ export function ScreenSettings({ org, screenId, cfg, radio, reloadRadio, canEdit
     <p className="muted small">{cfg.alertSounds ? "Увімкнено" : "Вимкнено"} (перемикач — на пульті). Голосом: повітряна тривога в області екрана (з рівнем — ракетна небезпека чи дронова загроза) і відбій, зникло й зʼявилось світло, потужна генерація — за порогом у налаштуваннях пристрою (% від номіналу панелей); критичний заряд — сигналом. Тривоги потребують локації екрана. У браузері ТБ звук вмикається першою кнопкою пульта, у застосунках — одразу.</p>
     {cfg.alertSounds && <Field label={`Гучність сповіщень ${Math.round((cfg.alertVolume ?? 0.8) * 100)}%`}><input type="range" min={0.1} max={1} step={0.05} value={cfg.alertVolume ?? 0.8} onChange={(e) => update({ alertVolume: +e.currentTarget.value })} disabled={!canEdit} /></Field>}
     {cfg.alertSounds && <TestAlert org={org} screenId={screenId} />}
+    <h3 className="side-h">Сповіщення моніторингу</h3>
+    <NotifyHook org={org} screenId={screenId} />
   </>;
 }
 
@@ -63,6 +65,56 @@ function TestAlert({ org, screenId }: { org: Org; screenId: string }) {
     <ErrorBox err={err} />
     <span className="muted small">Звучить на телевізорах, що показують екран зараз, з написом «Тест». Зміни гучності чи ввімкнення спершу збережіть. Якщо браузер ТБ ще не дозволив звук, на екрані зʼявиться підказка натиснути кнопку пульта.</span>
   </Field>;
+}
+
+/** Адреса, на яку система моніторингу (Zabbix, Grafana, скрипт) шле аудіо чи текст — звучить на екрані, як голосове з бота. */
+function NotifyHook({ org, screenId }: { org: Org; screenId: string }) {
+  const base = `/api/orgs/${org.id}/screens/${screenId}`;
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [issued, setIssued] = useState<{ token: string; url: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [copied, setCopied] = useState("");
+  const isAdmin = org.role !== "staff";
+  useEffect(() => { setIssued(null); api.get<{ enabled: boolean }>(`${base}/notify`).then((r) => setEnabled(r.enabled), setErr); }, [base]);
+  const copy = (what: string, v: string) => { void navigator.clipboard?.writeText(v).then(() => { setCopied(what); setTimeout(() => setCopied(""), 1500); }); };
+  const issue = async () => {
+    if (enabled && !confirm("Видати новий ключ? Старий перестане діяти — його треба буде замінити в моніторингу.")) return;
+    setBusy(true); setErr(null);
+    try { setIssued(await api.post<{ token: string; url: string }>(`${base}/notify-token`, {})); setEnabled(true); }
+    catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  const disable = async () => {
+    if (!confirm("Вимкнути? Моніторинг більше не зможе надсилати сповіщення на цей екран.")) return;
+    setBusy(true); setErr(null);
+    try { await api.del(`${base}/notify-token`); setEnabled(false); setIssued(null); }
+    catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  if (enabled === null) return <ErrorBox err={err} />;
+  const curlAudio = issued && `curl -X POST -H "Content-Type: audio/wav" --data-binary @alert.wav "${issued.url}?from=Zabbix"`;
+  const curlText = issued && `curl -X POST -H "Content-Type: application/json" -d '{"text":"Впав комутатор","from":"Zabbix"}' "${issued.url}"`;
+  return <div className="field">
+    <p className="muted small">Система моніторингу мережі надсилає на адресу аудіо (wav, mp3, ogg… до 3 хв) або текст — телевізори цього екрана
+      програють його, як голосове з телеграм-бота: сигнал, притишення радіо, підпис унизу; текст — банером.
+      {" "}{enabled ? "Увімкнено." : "Вимкнено."}</p>
+    {issued && <div className="ok">
+      <span className="small">Адреса з ключем — показується лише зараз, збережіть її в моніторингу:</span>
+      <code className="wrap">{issued.url}</code>
+      <div className="row small">
+        <Btn kind="ghost" onClick={() => copy("url", issued.url)}>{copied === "url" ? "Скопійовано" : "Копіювати адресу"}</Btn>
+        <Btn kind="ghost" onClick={() => copy("audio", curlAudio!)}>{copied === "audio" ? "Скопійовано" : "Приклад: аудіо"}</Btn>
+        <Btn kind="ghost" onClick={() => copy("text", curlText!)}>{copied === "text" ? "Скопійовано" : "Приклад: текст"}</Btn>
+      </div>
+      <span className="muted small">POST: сире аудіо (Content-Type audio/* або application/octet-stream), multipart з полем-файлом <code>audio</code> і
+        полями <code>text</code>, <code>from</code>, або JSON <code>{"{ text, from }"}</code>. Ключ можна передати й заголовком
+        <code> Authorization: Bearer …</code> на <code>/api/hooks/notify</code>. До 30 сповіщень на хвилину.</span>
+    </div>}
+    {isAdmin ? <div className="row small">
+      <Btn onClick={() => void issue()} disabled={busy}>{enabled ? "Видати новий ключ" : "Увімкнути й отримати адресу"}</Btn>
+      {enabled && <Btn kind="ghost" onClick={() => void disable()} disabled={busy}>Вимкнути</Btn>}
+    </div> : <span className="muted small">Увімкнути чи змінити ключ може адміністратор організації.</span>}
+    <ErrorBox err={err} />
+  </div>;
 }
 
 /** Власні станції закладу: додати за адресою стріму (сервер перевіряє), прослухати, видалити. */

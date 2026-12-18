@@ -186,9 +186,10 @@ export const screens = pgTable("screens", {
   viewToken: text("view_token").notNull(),
   pairCode: text("pair_code"),                                       // 6 цифр для введення на ТБ
   pairCodeExpiresAt: timestamp("pair_code_expires_at", { withTimezone: true }),
+  notifyTokenHash: text("notify_token_hash"),                         // sha256 ключа сповіщень моніторингу; null — вимкнено
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("screens_view_token_idx").on(t.viewToken), uniqueIndex("screens_pair_code_idx").on(t.pairCode), index("screens_org_idx").on(t.orgId)]);
+}, (t) => [uniqueIndex("screens_view_token_idx").on(t.viewToken), uniqueIndex("screens_pair_code_idx").on(t.pairCode), uniqueIndex("screens_notify_token_idx").on(t.notifyTokenHash), index("screens_org_idx").on(t.orgId)]);
 
 // Сирі кадри від Solarman-стіків у режимі push (Server B). Для аналізу протоколу і перепарсингу.
 export const loggerFrames = pgTable("logger_frames", {

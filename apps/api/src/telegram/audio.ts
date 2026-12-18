@@ -1,6 +1,6 @@
 /**
  * Голосові з Telegram (OGG/Opus) -> MP3 для телевізорів: старі Tizen не декодують Opus у Web Audio.
- * Моно 96 кбіт/с і вирівнювання гучності (loudnorm, один прохід): тихий запис з телефона в залі має бути чутно.
+ * Не довше 3 хв (довше обрізається: і бот, і сповіщення моніторингу). Моно 96 кбіт/с і вирівнювання гучності (loudnorm, один прохід): тихий запис з телефона в залі має бути чутно.
  */
 import { spawn } from "node:child_process";
 import { mkdir, readdir, stat, unlink, writeFile } from "node:fs/promises";
@@ -9,7 +9,7 @@ import { join } from "node:path";
 export type AudioConverter = (input: Buffer) => Promise<Buffer>;
 
 export const ffmpegToMp3: AudioConverter = (input) => new Promise((ok, fail) => {
-  const p = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-vn", "-ac", "1", "-ar", "44100",
+  const p = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-t", "180", "-vn", "-ac", "1", "-ar", "44100",
     "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-b:a", "96k", "-f", "mp3", "pipe:1"], { stdio: ["pipe", "pipe", "pipe"] });
   const out: Buffer[] = []; let err = "";
   const timer = setTimeout(() => p.kill("SIGKILL"), 60_000);

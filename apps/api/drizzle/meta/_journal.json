@@ -162,6 +162,13 @@
       "when": 1794696342406,
       "tag": "0022_telegram",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797603747948,
+      "tag": "0023_screen_notify",
+      "breakpoints": true
     }
   ]
 }

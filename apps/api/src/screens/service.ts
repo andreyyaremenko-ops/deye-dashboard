@@ -78,7 +78,9 @@ export async function createScreen(db: Db, orgId: string, actorId: string, name:
 }
 
 export async function listScreens(db: Db, orgId: string) {
-  return db.select().from(screens).where(eq(screens.orgId, orgId));
+  // хеш ключа сповіщень у кабінет не віддаємо — лише чи ввімкнено
+  const rows = await db.select().from(screens).where(eq(screens.orgId, orgId));
+  return rows.map(({ notifyTokenHash, ...s }) => ({ ...s, notifyEnabled: !!notifyTokenHash }));
 }
 
 export async function updateScreen(db: Db, orgId: string, actorId: string, id: string, patch: { name?: string; config?: unknown }) {
