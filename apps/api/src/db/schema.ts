@@ -7,7 +7,7 @@ import {
   pgTable, pgEnum, text, uuid, jsonb, timestamp, boolean, integer, bigint,
   doublePrecision, customType, primaryKey, index, uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { PlanLimits, ScreenConfig } from "@deye/shared";
+import type { PlanLimits, PowerCondition, PowerTarget, ScreenConfig } from "@deye/shared";
 import type { RegisterField, RegisterMap } from "@deye/register-maps";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
@@ -239,27 +239,27 @@ export const tuyaAccounts = pgTable("tuya_accounts", {
 });
 
 /**
- * Правило розетки: коли в інвертора зникла мережа (або заряд нижче порогу) довше за delayS — вимкнути
- * перемикач `code` розетки; коли умова минула на той самий час — увімкнути назад (restore).
- * state: normal — розетку не чіпали; shed — ми її вимкнули. Виконує power/runner.ts.
+ * Сценарій розеток: усі умови (мережа, заряд, сонце, споживання, час, тривога) виконуються довше за
+ * delayS -> розетки targets вмикаються (turnOn) чи вимикаються; умови минули -> зворотна дія (revert).
+ * state: idle — сценарій не діє; active — ми перемкнули розетки. Схема умов — @deye/shared power.ts,
+ * рішення — power/engine.ts, виконавець — power/service.ts.
  */
-export const powerRules = pgTable("power_rules", {
+export const powerScenarios = pgTable("power_scenarios", {
   id: uuid("id").primaryKey().defaultRandom(),
   orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
-  deviceId: text("device_id").notNull().references(() => devices.id, { onDelete: "cascade" }),
-  tuyaDeviceId: text("tuya_device_id").notNull(),
-  tuyaName: text("tuya_name").notNull().default(""),
-  code: text("code").notNull().default("switch_1"),
-  trigger: text("trigger").notNull(),              // grid_down | soc_below
-  socBelow: integer("soc_below"),
+  name: text("name").notNull(),
+  deviceId: text("device_id").references(() => devices.id, { onDelete: "set null" }),
+  conditions: jsonb("conditions").$type<PowerCondition[]>().notNull(),
+  targets: jsonb("targets").$type<PowerTarget[]>().notNull(),
+  turnOn: boolean("turn_on").notNull(),
+  revert: boolean("revert").notNull().default(true),
   delayS: integer("delay_s").notNull().default(30),
-  restore: boolean("restore").notNull().default(true),
   enabled: boolean("enabled").notNull().default(true),
-  state: text("state").notNull().default("normal"),
+  state: text("state").notNull().default("idle"),
   lastActionAt: timestamp("last_action_at", { withTimezone: true }),
   lastError: text("last_error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("power_rules_org_idx").on(t.orgId)]);
+}, (t) => [index("power_scenarios_org_idx").on(t.orgId)]);
 
 /**
  * Пряма трансляція з камери телефона/ноутбука: браузер шле WebRTC (WHIP) у MediaMTX, екрани грають HLS.
@@ -407,6 +407,6 @@ export const aiUsage = pgTable("ai_usage", {
 export const schema = {
   user, session, account, verification, plans, organizations, memberships, invites, inverterModels, devices,
   telemetryRaw, telemetry, deviceState, deviceCounters, backgrounds, transcodeJobs, screens, firmware, loggerFrames, payments,
-  menuStyles, menus, menuSections, menuItems, dishImages, aiJobs, aiUsage, radioStations, nvrServers, tuyaAccounts, powerRules, liveStreams, telegramLinks, telegramCodes,
+  menuStyles, menus, menuSections, menuItems, dishImages, aiJobs, aiUsage, radioStations, nvrServers, tuyaAccounts, powerScenarios, liveStreams, telegramLinks, telegramCodes,
 };
 export { sql };

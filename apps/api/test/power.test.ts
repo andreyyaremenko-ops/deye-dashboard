@@ -1,5 +1,5 @@
 /**
- * Розумні розетки (Tuya): підпис запитів, рішення правила і повний шлях кабінет -> правило -> такт
+ * Розумні розетки (Tuya): підпис запитів, рішення сценарію і повний шлях кабінет -> сценарій -> такт
  * виконавця -> команда в «хмару». Підробна хмара сама перевіряє підпис кожного запиту, тож помилка
  * в підписі тут ламає тести, а не лише прод.
  */
@@ -7,10 +7,14 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, createHmac } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { api, makeTestApp, signUp, type TestApp } from "./helpers.ts";
-import { devices, powerRules } from "../src/db/schema.ts";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import type { PowerCondition } from "@deye/shared";
+import { devices, powerScenarios } from "../src/db/schema.ts";
 import { sign, signedUrl, switchesOf, TuyaClient, type TuyaCredentials } from "../src/tuya/client.ts";
-import { decide, type RuleMemory, type RuleView } from "../src/power/engine.ts";
-import { runPowerRules } from "../src/power/service.ts";
+import { decideScenario, evalCondition, kyivClock, type EvalContext, type ScenarioMemory } from "../src/power/engine.ts";
+import { runPowerScenarios } from "../src/power/service.ts";
 
 const ID = "testaccessid12345", SECRET = "testsecret0123456789abcdef";
 
@@ -31,46 +35,67 @@ describe("Tuya: підпис", () => {
   });
 });
 
-describe("Правило розетки: рішення", () => {
-  const base: RuleView = { trigger: "grid_down", socBelow: null, delayS: 30, restore: true, state: "normal" };
-  const off = { grid_v_l1: 0, bat_soc: 80 }, on = { grid_v_l1: 228, bat_soc: 80 };
 
-  it("мережа зникла — вимкнути лише після delayS безперервно", () => {
-    const mem: RuleMemory = { since: null };
-    expect(decide(base, off, 0, 0, mem).kind).toBe("wait");
-    expect(decide(base, off, 20_000, 20_000, mem).kind).toBe("wait");
-    expect(decide(base, off, 30_000, 30_000, mem)).toEqual({ kind: "shed" });
+/** 2026-12-21 — понеділок; 10:00 за Києвом (UTC+2) = 08:00 UTC. */
+const MON_10 = Date.UTC(2026, 11, 21, 8, 0);
+const ctx = (metrics: Record<string, number> | null, now = MON_10, alert: boolean | null = null): EvalContext => ({ metrics, now, alert: () => alert });
+
+describe("Сценарій: умови", () => {
+  it("київський годинник", () => {
+    expect(kyivClock(MON_10)).toEqual({ min: 600, day: 1 });
+    expect(kyivClock(Date.UTC(2026, 11, 20, 22, 30)).day).toBe(1);        // нд 22:30 UTC = пн 00:30 Київ
   });
 
-  it("короткий провал напруги скидає відлік", () => {
-    const mem: RuleMemory = { since: null };
-    decide(base, off, 0, 0, mem);
-    decide(base, on, 10_000, 10_000, mem);
-    expect(decide(base, off, 35_000, 35_000, mem).kind).toBe("wait");
+  it("мережа, заряд, сонце, споживання — з гістерезисом лише для активного", () => {
+    const m = { grid_v_l1: 0, bat_soc: 92, pv_w: 2100, load_w: 400 };
+    expect(evalCondition({ t: "grid", down: true }, ctx(m), false)).toBe(true);
+    expect(evalCondition({ t: "grid", down: false }, ctx(m), false)).toBe(false);
+    expect(evalCondition({ t: "grid", down: true }, ctx({ bat_soc: 50 }), false)).toBeNull();
+    expect(evalCondition({ t: "soc", op: "gt", v: 90 }, ctx(m), false)).toBe(true);
+    expect(evalCondition({ t: "pv", op: "gt", v: 2000 }, ctx({ pv_w: 1950 }), false)).toBe(false);
+    expect(evalCondition({ t: "pv", op: "gt", v: 2000 }, ctx({ pv_w: 1950 }), true)).toBe(true);     // 2000 − 200
+    expect(evalCondition({ t: "pv", op: "gt", v: 2000 }, ctx({ pv_w: 1750 }), true)).toBe(false);
+    expect(evalCondition({ t: "soc", op: "lt", v: 30 }, ctx({ bat_soc: 33 }), true)).toBe(true);    // 30 + 5
+    expect(evalCondition({ t: "load", op: "gt", v: 3000 }, ctx(null), false)).toBeNull();
   });
 
-  it("застарілі дані чи інвертор без напруги мережі — нічого не робимо", () => {
-    const mem: RuleMemory = { since: null };
-    expect(decide(base, off, 0, 10 * 60_000, mem)).toMatchObject({ kind: "wait", reason: "немає свіжих даних інвертора" });
-    expect(decide({ ...base, delayS: 0 }, { bat_soc: 50 }, 0, 0, mem).kind).toBe("wait");
+  it("час: звичайний проміжок, через північ і дні тижня", () => {
+    const day: PowerCondition = { t: "time", from: "09:00", to: "18:00", days: [] };
+    expect(evalCondition(day, ctx(null), false)).toBe(true);
+    expect(evalCondition({ ...day, days: [6, 7] }, ctx(null), false)).toBe(false);
+    const night: PowerCondition = { t: "time", from: "23:00", to: "07:00", days: [7] };
+    // пн 00:30 за Києвом — ще ніч, що почалась у неділю
+    expect(evalCondition(night, ctx(null, Date.UTC(2026, 11, 20, 22, 30)), false)).toBe(true);
+    expect(evalCondition(night, ctx(null), false)).toBe(false);
   });
 
-  it("мережа повернулась: увімкнути, а без restore — лише змінити стан", () => {
-    const mem: RuleMemory = { since: null };
-    expect(decide({ ...base, state: "shed", delayS: 0 }, on, 0, 0, mem)).toEqual({ kind: "restore", command: true });
-    expect(decide({ ...base, state: "shed", delayS: 0, restore: false }, on, 0, 0, mem)).toEqual({ kind: "restore", command: false });
-  });
-
-  it("заряд: поріг і повернення лише після +5 %", () => {
-    const r: RuleView = { ...base, trigger: "soc_below", socBelow: 30, delayS: 0 };
-    const mem: RuleMemory = { since: null };
-    expect(decide(r, { bat_soc: 29 }, 0, 0, mem)).toEqual({ kind: "shed" });
-    expect(decide({ ...r, state: "shed" }, { bat_soc: 33 }, 0, 0, mem).kind).toBe("wait");
-    expect(decide({ ...r, state: "shed" }, { bat_soc: 35 }, 0, 0, mem)).toEqual({ kind: "restore", command: true });
+  it("тривога: невідомо — null", () => {
+    const a: PowerCondition = { t: "alert", oblast: "Київська область", regionId: null, regionName: null };
+    expect(evalCondition(a, ctx(null, MON_10, true), false)).toBe(true);
+    expect(evalCondition(a, ctx(null, MON_10, null), false)).toBeNull();
   });
 });
 
-/** Підробна хмара Tuya: перевіряє підпис, видає токен, список пристроїв і приймає команди. */
+describe("Сценарій: рішення", () => {
+  const surplus: PowerCondition[] = [{ t: "pv", op: "gt", v: 2000 }, { t: "soc", op: "gt", v: 90 }];
+
+  it("усі умови разом і delayS безперервно -> активувати; хмарка скидає відлік", () => {
+    const mem: ScenarioMemory = { since: null };
+    const s = { conditions: surplus, delayS: 60, state: "idle" as const };
+    expect(decideScenario(s, ctx({ pv_w: 2500, bat_soc: 95 }, 0), mem).kind).toBe("wait");
+    expect(decideScenario(s, ctx({ pv_w: 1500, bat_soc: 95 }, 30_000), mem).kind).toBe("wait");
+    expect(decideScenario(s, ctx({ pv_w: 2500, bat_soc: 95 }, 61_000), mem).kind).toBe("wait");
+    expect(decideScenario(s, ctx({ pv_w: 2500, bat_soc: 95 }, 121_000), mem)).toEqual({ kind: "activate" });
+  });
+
+  it("немає даних — нічого не міняємо; одна точно хибна умова — деактивуємо", () => {
+    const mem: ScenarioMemory = { since: null };
+    const s = { conditions: [{ t: "grid", down: true }, { t: "time", from: "08:00", to: "09:00", days: [] }] as PowerCondition[], delayS: 0, state: "active" as const };
+    expect(decideScenario({ ...s, conditions: [s.conditions[0]!] }, ctx(null), mem).kind).toBe("wait");
+    expect(decideScenario(s, ctx(null), mem)).toEqual({ kind: "deactivate" });          // 10:00 — поза проміжком
+  });
+});
+
 function fakeCloud() {
   const commands: { id: string; commands: unknown }[] = [];
   let tokens = 0;
@@ -96,13 +121,15 @@ function fakeCloud() {
   return { call, commands };
 }
 
+
 describe("Розумні розетки: кабінет і виконавець", () => {
   let t: TestApp;
   const cloud = fakeCloud();
   const log = { info() {}, warn() {} };
   const make = (c: TuyaCredentials) => new TuyaClient(c, cloud.call);
   let owner: ReturnType<typeof api>, staff: ReturnType<typeof api>, orgId: string;
-  const DEV = "a1b2c3d4e5f6";
+  const DEV = "a1b2c3d4e5f6", BOILER = "bf1234567890abcdef";
+  const target = { tuyaDeviceId: BOILER, code: "switch_1", name: "Бойлер" };
 
   beforeAll(async () => {
     t = await makeTestApp({ tuya: make });
@@ -119,62 +146,102 @@ describe("Розумні розетки: кабінет і виконавець"
     const bad = await owner.put(`/api/orgs/${orgId}/tuya`, { region: "eu", accessId: ID, accessSecret: "wrong-secret-123" });
     expect(bad.statusCode).toBe(400);
     expect((await owner.get(`/api/orgs/${orgId}/tuya`)).json()).toBeNull();
-
     const ok = await owner.put(`/api/orgs/${orgId}/tuya`, { region: "eu", accessId: ID, accessSecret: SECRET });
     expect(ok.json()).toEqual({ devices: 2, switches: 1 });
     const st = (await owner.get(`/api/orgs/${orgId}/tuya`)).json();
     expect(st).toMatchObject({ region: "eu", accessId: ID, secretHint: "…cdef" });
     expect(JSON.stringify(st)).not.toContain(SECRET);
-
     const list = (await owner.get(`/api/orgs/${orgId}/tuya/devices`)).json().devices;
     expect(list[0]).toMatchObject({ name: "Бойлер", switches: [{ code: "switch_1", value: true }] });
   });
 
   it("ручне перемикання доходить до хмари", async () => {
-    const r = await owner.post(`/api/orgs/${orgId}/tuya/devices/bf1234567890abcdef/switch`, { code: "switch_1", value: false });
+    const r = await owner.post(`/api/orgs/${orgId}/tuya/devices/${BOILER}/switch`, { code: "switch_1", value: false });
     expect(r.statusCode).toBe(200);
-    expect(cloud.commands.at(-1)).toEqual({ id: "bf1234567890abcdef", commands: [{ code: "switch_1", value: false }] });
+    expect(cloud.commands.at(-1)).toEqual({ id: BOILER, commands: [{ code: "switch_1", value: false }] });
   });
 
-  it("правило: чужий інвертор не можна; staff не бачить розеток", async () => {
-    const r = await owner.post(`/api/orgs/${orgId}/power-rules`, { deviceId: "ffffffffffff", tuyaDeviceId: "bf1234567890abcdef", trigger: "grid_down" });
-    expect(r.statusCode).toBe(400);
-    expect((await staff.get(`/api/orgs/${orgId}/tuya/devices`)).statusCode).toBe(403);
+  it("сценарій: енергетичні умови без інвертора чи з чужим — 400; лише час — без інвертора можна; staff — 403", async () => {
+    const base = { name: "x", targets: [target], turnOn: false };
+    expect((await owner.post(`/api/orgs/${orgId}/power-scenarios`, { ...base, conditions: [{ t: "grid", down: true }] })).statusCode).toBe(400);
+    expect((await owner.post(`/api/orgs/${orgId}/power-scenarios`, { ...base, deviceId: "ffffffffffff", conditions: [{ t: "grid", down: true }] })).statusCode).toBe(400);
+    const timeOnly = await owner.post(`/api/orgs/${orgId}/power-scenarios`, { ...base, deviceId: DEV, conditions: [{ t: "time", from: "23:00", to: "06:00" }] });
+    expect(timeOnly.json()).toMatchObject({ deviceId: null, state: "idle", conditions: [{ t: "time", days: [] }] });
+    await owner.del(`/api/orgs/${orgId}/power-scenarios/${timeOnly.json().id}`);
+    expect((await staff.get(`/api/orgs/${orgId}/power-scenarios`)).statusCode).toBe(403);
   });
 
-  it("зникла мережа -> вимкнули після затримки; зʼявилась -> увімкнули", async () => {
-    const rule = (await owner.post(`/api/orgs/${orgId}/power-rules`, {
-      deviceId: DEV, tuyaDeviceId: "bf1234567890abcdef", tuyaName: "Бойлер", trigger: "grid_down", delayS: 30,
+  it("надлишок сонця -> увімкнути бойлер; минулось -> вимкнути", async () => {
+    const sc = (await owner.post(`/api/orgs/${orgId}/power-scenarios`, {
+      name: "Сонце в бойлер", deviceId: DEV, conditions: [{ t: "pv", op: "gt", v: 2000 }, { t: "soc", op: "gt", v: 90 }],
+      targets: [target], turnOn: true, delayS: 30,
     })).json();
-    expect(rule).toMatchObject({ state: "normal", code: "switch_1", restore: true });
     const before = cloud.commands.length;
     const T0 = Date.now();
     const at = (ms: number, m: Record<string, number>) => t.store.set({ deviceId: DEV, updatedAt: new Date(T0 + ms).toISOString(), metrics: m });
+    const tick = (ms: number) => runPowerScenarios(t.db, t.store, log, { now: T0 + ms, make });
 
-    await at(0, { grid_v_l1: 0, bat_soc: 70 });
-    expect(await runPowerRules(t.db, t.store, log, T0, make)).toBe(0);
-    await at(31_000, { grid_v_l1: 0, bat_soc: 70 });
-    expect(await runPowerRules(t.db, t.store, log, T0 + 31_000, make)).toBe(1);
-    expect(cloud.commands.at(-1)).toEqual({ id: "bf1234567890abcdef", commands: [{ code: "switch_1", value: false }] });
-    const [r1] = await t.db.select().from(powerRules).where(eq(powerRules.id, rule.id));
-    expect(r1!.state).toBe("shed");
-
-    await at(40_000, { grid_v_l1: 229, bat_soc: 70 });
-    await runPowerRules(t.db, t.store, log, T0 + 40_000, make);
-    await at(71_000, { grid_v_l1: 229, bat_soc: 70 });
-    expect(await runPowerRules(t.db, t.store, log, T0 + 71_000, make)).toBe(1);
-    expect(cloud.commands.at(-1)).toEqual({ id: "bf1234567890abcdef", commands: [{ code: "switch_1", value: true }] });
+    await at(0, { pv_w: 2600, bat_soc: 95 });
+    expect(await tick(0)).toBe(0);
+    await at(31_000, { pv_w: 2600, bat_soc: 95 });
+    expect(await tick(31_000)).toBe(1);
+    expect(cloud.commands.at(-1)).toEqual({ id: BOILER, commands: [{ code: "switch_1", value: true }] });
+    // хмарка в межах гістерезису (2000 − 200) — тримаємо
+    await at(40_000, { pv_w: 1900, bat_soc: 93 });
+    expect(await tick(40_000)).toBe(0);
+    await at(50_000, { pv_w: 600, bat_soc: 93 });
+    await tick(50_000);
+    await at(81_000, { pv_w: 600, bat_soc: 93 });
+    expect(await tick(81_000)).toBe(1);
+    expect(cloud.commands.at(-1)).toEqual({ id: BOILER, commands: [{ code: "switch_1", value: false }] });
     expect(cloud.commands.length - before).toBe(2);
-    const list = (await owner.get(`/api/orgs/${orgId}/power-rules`)).json();
-    expect(list[0]).toMatchObject({ state: "normal", lastError: null });
+    const [row] = await t.db.select().from(powerScenarios).where(eq(powerScenarios.id, sc.id));
+    expect(row).toMatchObject({ state: "idle", lastError: null });
+    await owner.del(`/api/orgs/${orgId}/power-scenarios/${sc.id}`);
   });
 
-  it("інвертор відвʼязали від організації — правило мовчить", async () => {
+  it("тривога без інвертора: розетки перемикаються за стрічкою; невідома стрічка — нічого", async () => {
+    const sc = (await owner.post(`/api/orgs/${orgId}/power-scenarios`, {
+      name: "Тривога", conditions: [{ t: "alert", oblast: "Київська область" }], targets: [target], turnOn: false, delayS: 0,
+    })).json();
+    const T0 = Date.now();
+    expect(await runPowerScenarios(t.db, t.store, log, { now: T0, make, alert: async () => null })).toBe(0);
+    let seen: unknown = null;
+    expect(await runPowerScenarios(t.db, t.store, log, { now: T0 + 1000, make, alert: async (c) => { seen = c; return true; } })).toBe(1);
+    expect(seen).toMatchObject({ oblast: "Київська область", regionId: null });
+    expect(cloud.commands.at(-1)).toEqual({ id: BOILER, commands: [{ code: "switch_1", value: false }] });
+    await owner.patch(`/api/orgs/${orgId}/power-scenarios/${sc.id}`, { enabled: false });
+    const [row] = await t.db.select().from(powerScenarios).where(eq(powerScenarios.id, sc.id));
+    expect(row).toMatchObject({ enabled: false, state: "idle" });
+    await owner.del(`/api/orgs/${orgId}/power-scenarios/${sc.id}`);
+  });
+
+  it("інвертор відвʼязали від організації — енергетичний сценарій мовчить", async () => {
+    await owner.post(`/api/orgs/${orgId}/power-scenarios`, { name: "x", deviceId: DEV, conditions: [{ t: "grid", down: true }], targets: [target], turnOn: false, delayS: 0 });
     await t.db.update(devices).set({ orgId: null }).where(eq(devices.id, DEV));
     const T0 = Date.now() + 10 * 60_000;
     await t.store.set({ deviceId: DEV, updatedAt: new Date(T0).toISOString(), metrics: { grid_v_l1: 0 } });
-    await runPowerRules(t.db, t.store, log, T0, make);
-    expect(await runPowerRules(t.db, t.store, log, T0 + 60_000, make)).toBe(0);
+    expect(await runPowerScenarios(t.db, t.store, log, { now: T0, make })).toBe(0);
     await t.db.update(devices).set({ orgId }).where(eq(devices.id, DEV));
+  });
+});
+
+describe("Міграція 0025: правила стають сценаріями", () => {
+  it("правило «зникла мережа» в стані shed -> активний сценарій із тією самою розеткою", async () => {
+    const pg = new PGlite();
+    const dir = join(import.meta.dirname, "../drizzle");
+    const files = readdirSync(dir).filter((f) => f.endsWith(".sql") && !f.includes("timescale")).sort();
+    const run = async (f: string) => { for (const st of readFileSync(join(dir, f), "utf8").split("--> statement-breakpoint")) if (st.trim()) await pg.exec(st); };
+    for (const f of files.filter((f) => f < "0025")) await run(f);
+    await pg.exec(`insert into plans (id, name, limits) values ('free', 'Free', '{}') on conflict do nothing`);
+    const org = (await pg.query<{ id: string }>(`insert into organizations (name) values ('О') returning id`)).rows[0]!.id;
+    await pg.exec(`insert into devices (id, secret_hash, claim_code_hash, org_id) values ('dev000000001', 'x', 'x', '${org}')`);
+    await pg.exec(`insert into power_rules (org_id, device_id, tuya_device_id, tuya_name, code, trigger, delay_s, restore, state)
+      values ('${org}', 'dev000000001', 'bf007e0000000000aa', 'бойлер офіс', 'switch_1', 'grid_down', 30, true, 'shed')`);
+    await run(files.find((f) => f.startsWith("0025"))!);
+    const r = (await pg.query<Record<string, unknown>>(`select name, device_id, conditions, targets, turn_on, revert, delay_s, state from power_scenarios`)).rows;
+    expect(r).toEqual([{ name: "бойлер офіс: зникла мережа", device_id: "dev000000001", conditions: [{ t: "grid", down: true }],
+      targets: [{ tuyaDeviceId: "bf007e0000000000aa", code: "switch_1", name: "бойлер офіс" }], turn_on: false, revert: true, delay_s: 30, state: "active" }]);
+    await pg.close();
   });
 });

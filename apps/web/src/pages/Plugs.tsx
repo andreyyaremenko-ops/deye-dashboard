@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { api, type Device, type Org, type PowerRule, type TuyaDevice, type TuyaSettings } from "../api.ts";
+import { describeCondition, needsInverter, type PowerCondition, type PowerScenarioInput, type PowerTarget } from "@deye/shared";
+import { api, type Device, type Org, type PowerScenario, type TuyaDevice, type TuyaSettings } from "../api.ts";
 import { Btn, Card, ErrorBox, Field, fmtDate, useAction } from "../components/ui.tsx";
 
 /**
  * Розумні розетки (Tuya / Smart Life): ключі хмарного проєкту, список розеток з ручним перемиканням
- * і правила «зникла мережа / низький заряд -> вимкнути». Правила виконує сервер раз на 10 с.
+ * і сценарії: умови (мережа, заряд, сонце, споживання, час, тривога) -> увімкнути чи вимкнути розетки.
+ * Сценарії виконує сервер раз на 10 с.
  */
 export function PlugsCard({ org }: { org: Org }) {
   const isAdmin = org.role !== "staff";
@@ -14,7 +16,8 @@ export function PlugsCard({ org }: { org: Org }) {
   const [accessId, setAccessId] = useState("");
   const [secret, setSecret] = useState("");
   const [plugs, setPlugs] = useState<TuyaDevice[] | null>(null);
-  const [rules, setRules] = useState<PowerRule[]>([]);
+  const [rules, setRules] = useState<PowerScenario[]>([]);
+  const [editing, setEditing] = useState<PowerScenario | "new" | null>(null);
   const [devs, setDevs] = useState<Device[]>([]);
   const [result, setResult] = useState<string | null>(null);
 
@@ -25,7 +28,7 @@ export function PlugsCard({ org }: { org: Org }) {
     if (!s) { setPlugs(null); setRules([]); return; }
     const [p, r, d] = await Promise.all([
       api.get<{ devices: TuyaDevice[] }>(`/api/orgs/${org.id}/tuya/devices`).then((x) => x.devices).catch(() => null),
-      api.get<PowerRule[]>(`/api/orgs/${org.id}/power-rules`),
+      api.get<PowerScenario[]>(`/api/orgs/${org.id}/power-scenarios`),
       api.get<Device[]>(`/api/orgs/${org.id}/devices`),
     ]);
     setPlugs(p); setRules(r); setDevs(d);
@@ -49,12 +52,12 @@ export function PlugsCard({ org }: { org: Org }) {
     await api.post(`/api/orgs/${org.id}/tuya/devices/${a.plug.id}/switch`, { code: a.code, value: a.value });
     setPlugs((ps) => ps?.map((p) => p.id !== a.plug.id ? p : { ...p, switches: p.switches.map((s) => s.code === a.code ? { ...s, value: a.value } : s) }) ?? ps);
   });
-  const patchRule = useAction(async (a: { id: string; patch: Partial<PowerRule> }) => {
-    await api.patch(`/api/orgs/${org.id}/power-rules/${a.id}`, a.patch); await loadAll();
+  const patchRule = useAction(async (a: { id: string; enabled: boolean }) => {
+    await api.patch(`/api/orgs/${org.id}/power-scenarios/${a.id}`, { enabled: a.enabled }); await loadAll();
   });
-  const delRule = useAction(async (r: PowerRule) => {
-    if (!confirm(`Видалити правило для «${r.tuyaName || r.tuyaDeviceId}»?`)) return;
-    await api.del(`/api/orgs/${org.id}/power-rules/${r.id}`); await loadAll();
+  const delRule = useAction(async (r: PowerScenario) => {
+    if (!confirm(`Видалити сценарій «${r.name}»?`)) return;
+    await api.del(`/api/orgs/${org.id}/power-scenarios/${r.id}`); await loadAll();
   });
 
   if (!isAdmin || cur === undefined) return null;
@@ -91,54 +94,115 @@ export function PlugsCard({ org }: { org: Org }) {
           </tr>))}
         </tbody></table>}
 
-      <h4>Правила</h4>
-      {rules.length === 0 ? <div className="empty">Правил ще немає.</div>
-        : <table className="tbl small"><thead><tr><th>Розетка</th><th>Коли</th><th>Інвертор</th><th>Стан</th><th /></tr></thead><tbody>
+      <h4>Сценарії</h4>
+      {rules.length === 0 ? <div className="empty">Сценаріїв ще немає.</div>
+        : <table className="tbl small"><thead><tr><th>Сценарій</th><th>Якщо</th><th>То</th><th>Стан</th><th /></tr></thead><tbody>
           {rules.map((r) => <tr key={r.id}>
-            <td data-l="Розетка">{r.tuyaName || r.tuyaDeviceId}</td>
-            <td data-l="Коли">{r.trigger === "grid_down" ? "зникла мережа" : `заряд < ${r.socBelow} %`} · {r.delayS} с{r.restore ? " · повертати" : ""}</td>
-            <td data-l="Інвертор">{devName(r.deviceId)}</td>
-            <td data-l="Стан">{!r.enabled ? "вимкнено" : r.state === "shed" ? "розетку вимкнули ми" : "чергує"}
+            <td data-l="Сценарій"><b>{r.name}</b>{r.deviceId && <div className="muted small">{devName(r.deviceId)}</div>}</td>
+            <td data-l="Якщо">{r.conditions.map(describeCondition).join(" і ")}{r.delayS ? <span className="muted"> · {r.delayS} с</span> : null}</td>
+            <td data-l="То">{r.turnOn ? "увімкнути" : "вимкнути"} {r.targets.map((t) => t.name || t.tuyaDeviceId).join(", ")}{r.revert ? <span className="muted"> · потім назад</span> : null}</td>
+            <td data-l="Стан">{!r.enabled ? "на паузі" : r.state === "active" ? "діє" : "чекає"}
               {r.lastError && <div className="error small">{r.lastError}</div>}
               {r.lastActionAt && <div className="muted small">дія {fmtDate(r.lastActionAt)}</div>}</td>
             <td className="actions">
-              <Btn kind="ghost" onClick={() => patchRule.run({ id: r.id, patch: { enabled: !r.enabled } })}>{r.enabled ? "Пауза" : "Увімкнути"}</Btn>
+              <Btn kind="ghost" onClick={() => setEditing(r)}>Змінити</Btn>
+              <Btn kind="ghost" onClick={() => patchRule.run({ id: r.id, enabled: !r.enabled })}>{r.enabled ? "Пауза" : "Увімкнути"}</Btn>
               <Btn kind="ghost" onClick={() => delRule.run(r)}>Видалити</Btn>
             </td>
           </tr>)}
         </tbody></table>}
-      {switchable.length > 0 && devs.length > 0 && <NewRule org={org} plugs={switchable} devs={devs} onDone={loadAll} />}
+      {editing ? <ScenarioEditor org={org} plugs={switchable} devs={devs} initial={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await loadAll(); }} />
+        : switchable.length > 0 && <div style={{ marginTop: ".8rem" }}><Btn kind="primary" onClick={() => setEditing("new")}>Новий сценарій</Btn></div>}
     </>}
   </Card>;
 }
 
-function NewRule({ org, plugs, devs, onDone }: { org: Org; plugs: TuyaDevice[]; devs: Device[]; onDone: () => Promise<void> }) {
-  const opts = plugs.flatMap((p) => p.switches.map((s) => ({ key: `${p.id}|${s.code}`, label: p.switches.length > 1 ? `${p.name} · ${s.code}` : p.name, p, s })));
-  const [plug, setPlug] = useState(opts[0]!.key);
-  const [deviceId, setDeviceId] = useState(devs[0]!.id);
-  const [trigger, setTrigger] = useState<"grid_down" | "soc_below">("grid_down");
-  const [soc, setSoc] = useState(30);
-  const [delay, setDelay] = useState(30);
-  const [restore, setRestore] = useState(true);
-  const add = useAction(async () => {
-    const o = opts.find((x) => x.key === plug)!;
-    await api.post(`/api/orgs/${org.id}/power-rules`, {
-      deviceId, tuyaDeviceId: o.p.id, tuyaName: o.label, code: o.s.code, trigger,
-      socBelow: trigger === "soc_below" ? soc : null, delayS: delay, restore,
-    });
-    await onDone();
+const KINDS: { t: PowerCondition["t"]; label: string; make: () => PowerCondition }[] = [
+  { t: "grid", label: "Мережа", make: () => ({ t: "grid", down: true }) },
+  { t: "soc", label: "Заряд батареї", make: () => ({ t: "soc", op: "lt", v: 30 }) },
+  { t: "pv", label: "Сонце (генерація)", make: () => ({ t: "pv", op: "gt", v: 2000 }) },
+  { t: "load", label: "Споживання", make: () => ({ t: "load", op: "gt", v: 3000 }) },
+  { t: "time", label: "Час", make: () => ({ t: "time", from: "23:00", to: "07:00", days: [] }) },
+  { t: "alert", label: "Повітряна тривога", make: () => ({ t: "alert", oblast: "", regionId: null, regionName: null }) },
+];
+const DAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
+type District = { id: string; name: string; communities: { id: string; name: string }[] };
+
+function ConditionRow({ c, onChange, onRemove }: { c: PowerCondition; onChange: (c: PowerCondition) => void; onRemove: () => void }) {
+  const [oblasts, setOblasts] = useState<string[]>([]);
+  const [districts, setDistricts] = useState<District[]>([]);
+  const oblast = c.t === "alert" ? c.oblast : "";
+  useEffect(() => { if (c.t === "alert") void api.get<string[]>("/api/oblasts").then(setOblasts).catch(() => {}); }, [c.t]);
+  useEffect(() => {
+    setDistricts([]);
+    if (oblast) void api.get<District[]>(`/api/alert-regions?oblast=${encodeURIComponent(oblast)}`).then(setDistricts).catch(() => {});
+  }, [oblast]);
+  const op = (v: "lt" | "gt", set: (o: "lt" | "gt") => void) => <select value={v} onChange={(e) => set(e.currentTarget.value as "lt" | "gt")}><option value="lt">менше</option><option value="gt">більше</option></select>;
+
+  return <div className="row cond-row">
+    <select value={c.t} onChange={(e) => onChange(KINDS.find((k) => k.t === e.currentTarget.value)!.make())}>{KINDS.map((k) => <option key={k.t} value={k.t}>{k.label}</option>)}</select>
+    {c.t === "grid" && <select value={c.down ? "down" : "up"} onChange={(e) => onChange({ ...c, down: e.currentTarget.value === "down" })}><option value="down">немає (зникла)</option><option value="up">є</option></select>}
+    {c.t === "soc" && <>{op(c.op, (o) => onChange({ ...c, op: o }))}<input type="number" min={1} max={100} value={c.v} onChange={(e) => onChange({ ...c, v: Number(e.currentTarget.value) })} style={{ width: "5rem" }} /> %</>}
+    {(c.t === "pv" || c.t === "load") && <>{op(c.op, (o) => onChange({ ...c, op: o }))}<input type="number" min={0} step={0.1} value={c.v / 1000} onChange={(e) => onChange({ ...c, v: Math.round(Number(e.currentTarget.value) * 1000) })} style={{ width: "5rem" }} /> кВт</>}
+    {c.t === "time" && <>з <input type="time" value={c.from} onChange={(e) => onChange({ ...c, from: e.currentTarget.value })} /> до <input type="time" value={c.to} onChange={(e) => onChange({ ...c, to: e.currentTarget.value })} />
+      <span className="days">{DAYS.map((d, i) => { const n = i + 1, on = c.days.includes(n); return <label key={d} className="small"><input type="checkbox" checked={on} onChange={() => onChange({ ...c, days: on ? c.days.filter((x) => x !== n) : [...c.days, n].sort() })} />{d}</label>; })}</span>
+      <span className="muted small">{c.days.length ? "" : "щодня"}</span></>}
+    {c.t === "alert" && <>
+      <select value={c.oblast} onChange={(e) => onChange({ ...c, oblast: e.currentTarget.value, regionId: null, regionName: null })}><option value="">— область —</option>{oblasts.map((o) => <option key={o} value={o}>{o}</option>)}</select>
+      {districts.length > 0 && <select value={c.regionId ?? ""} onChange={(e) => { const id = e.currentTarget.value || null; onChange({ ...c, regionId: id, regionName: id ? e.currentTarget.selectedOptions[0]?.dataset.name ?? null : null }); }}>
+        <option value="">уся область</option>
+        {districts.map((d) => <optgroup key={d.id} label={d.name}><option value={d.id} data-name={d.name}>{d.name} — увесь</option>
+          {d.communities.map((x) => <option key={x.id} value={x.id} data-name={x.name}>{x.name}</option>)}</optgroup>)}
+      </select>}</>}
+    <Btn kind="ghost" onClick={onRemove}>✕</Btn>
+  </div>;
+}
+
+function ScenarioEditor({ org, plugs, devs, initial, onClose, onSaved }: { org: Org; plugs: TuyaDevice[]; devs: Device[]; initial: PowerScenario | null; onClose: () => void; onSaved: () => Promise<void> }) {
+  const opts = plugs.flatMap((p) => p.switches.map((s) => ({ key: `${p.id}|${s.code}`, label: p.switches.length > 1 ? `${p.name} · ${s.code}` : p.name, target: { tuyaDeviceId: p.id, code: s.code, name: p.switches.length > 1 ? `${p.name} · ${s.code}` : p.name } as PowerTarget })));
+  const [name, setName] = useState(initial?.name ?? "");
+  const [conds, setConds] = useState<PowerCondition[]>(initial?.conditions ?? [{ t: "grid", down: true }]);
+  const [deviceId, setDeviceId] = useState(initial?.deviceId ?? devs[0]?.id ?? "");
+  const [picked, setPicked] = useState<Set<string>>(new Set(initial?.targets.map((t) => `${t.tuyaDeviceId}|${t.code}`) ?? []));
+  const [turnOn, setTurnOn] = useState(initial?.turnOn ?? false);
+  const [revert, setRevert] = useState(initial?.revert ?? true);
+  const [delay, setDelay] = useState(initial?.delayS ?? 30);
+  const inv = needsInverter(conds);
+  // розетка, якої вже немає в акаунті, лишається в сценарії, доки її не знімуть
+  const known = new Set(opts.map((o) => o.key));
+  const stale = (initial?.targets ?? []).filter((t) => !known.has(`${t.tuyaDeviceId}|${t.code}`));
+
+  const save = useAction(async () => {
+    const targets = [...opts.filter((o) => picked.has(o.key)).map((o) => o.target), ...stale.filter((t) => picked.has(`${t.tuyaDeviceId}|${t.code}`))];
+    const body: PowerScenarioInput = { name: name.trim() || "Сценарій", deviceId: inv ? deviceId || null : null, conditions: conds, targets, turnOn, revert, delayS: delay, enabled: initial?.enabled ?? true };
+    if (initial) await api.put(`/api/orgs/${org.id}/power-scenarios/${initial.id}`, body);
+    else await api.post(`/api/orgs/${org.id}/power-scenarios`, body);
+    await onSaved();
   });
-  return <>
-    <div className="row" style={{ marginTop: ".8rem" }}>
-      <Field label="Вимкнути розетку"><select value={plug} onChange={(e) => setPlug(e.currentTarget.value)}>{opts.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></Field>
-      <Field label="Коли"><select value={trigger} onChange={(e) => setTrigger(e.currentTarget.value as "grid_down" | "soc_below")}>
-        <option value="grid_down">зникла мережа</option><option value="soc_below">заряд нижче порогу</option></select></Field>
-      {trigger === "soc_below" && <Field label="Поріг, %"><input type="number" min={5} max={95} value={soc} onChange={(e) => setSoc(Number(e.currentTarget.value))} /></Field>}
-      <Field label="В інвертора"><select value={deviceId} onChange={(e) => setDeviceId(e.currentTarget.value)}>{devs.map((d) => <option key={d.id} value={d.id}>{d.name ?? d.id}</option>)}</select></Field>
-      <Field label="Затримка, с"><input type="number" min={0} max={3600} value={delay} onChange={(e) => setDelay(Number(e.currentTarget.value))} /></Field>
-      <label className="small"><input type="checkbox" checked={restore} onChange={(e) => setRestore(e.currentTarget.checked)} /> увімкнути, коли минеться</label>
-      <Btn kind="primary" onClick={() => add.run(undefined)} disabled={add.busy}>Додати правило</Btn>
+  const toggle = (k: string) => setPicked((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+
+  return <div className="scenario-editor">
+    <h4>{initial ? "Змінити сценарій" : "Новий сценарій"}</h4>
+    <Field label="Назва"><input value={name} onChange={(e) => setName(e.currentTarget.value)} placeholder="Напр. «Сонце в бойлер»" maxLength={80} /></Field>
+    <p className="small"><b>Якщо</b> одночасно:</p>
+    {conds.map((c, i) => <ConditionRow key={i} c={c} onChange={(n) => setConds((cs) => cs.map((x, j) => j === i ? n : x))} onRemove={() => setConds((cs) => cs.filter((_, j) => j !== i))} />)}
+    {conds.length < 8 && <div><Btn kind="ghost" onClick={() => setConds((cs) => [...cs, { t: "soc", op: "lt", v: 30 }])}>+ умова</Btn></div>}
+    {inv && <Field label="Інвертор (мережа, заряд, сонце, споживання)"><select value={deviceId} onChange={(e) => setDeviceId(e.currentTarget.value)}>{devs.map((d) => <option key={d.id} value={d.id}>{d.name ?? d.id}</option>)}</select></Field>}
+    <div className="choice small"><b>То</b>
+      <label><input type="radio" checked={!turnOn} onChange={() => setTurnOn(false)} /> вимкнути</label>
+      <label><input type="radio" checked={turnOn} onChange={() => setTurnOn(true)} /> увімкнути</label></div>
+    <div className="plug-picks">{opts.map((o) => <label key={o.key} className="small"><input type="checkbox" checked={picked.has(o.key)} onChange={() => toggle(o.key)} /> {o.label}</label>)}
+      {stale.map((t) => { const k = `${t.tuyaDeviceId}|${t.code}`; return <label key={k} className="small muted"><input type="checkbox" checked={picked.has(k)} onChange={() => toggle(k)} /> {t.name || t.tuyaDeviceId} (недоступна)</label>; })}</div>
+    <div className="row">
+      <label className="small"><input type="checkbox" checked={revert} onChange={(e) => setRevert(e.currentTarget.checked)} /> коли умови минуть — {turnOn ? "вимкнути" : "увімкнути"} назад</label>
+      <Field label="Затримка, с"><input type="number" min={0} max={3600} value={delay} onChange={(e) => setDelay(Number(e.currentTarget.value))} style={{ width: "6rem" }} /></Field>
     </div>
-    <ErrorBox err={add.err} />
-  </>;
+    <p className="muted small">Умови мають триматися весь час затримки, і назад — так само. Пороги заряду, сонця й споживання мають запас (5 % / 10 %), щоб розетка не клацала туди-сюди. Якщо від інвертора понад 2 хв немає даних, сценарій нічого не перемикає.</p>
+    <div className="row">
+      <Btn kind="primary" onClick={() => save.run(undefined)} disabled={save.busy || picked.size === 0 || conds.length === 0 || (inv && !deviceId)}>{save.busy ? "Зберігаємо…" : "Зберегти"}</Btn>
+      <Btn onClick={onClose}>Скасувати</Btn>
+    </div>
+    <ErrorBox err={save.err} />
+  </div>;
 }

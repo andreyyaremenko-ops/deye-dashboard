@@ -1,18 +1,19 @@
 /**
  * Розумні розетки: налаштування хмари Tuya на організацію, список розеток, правила і виконавець.
  *
- * Виконавець (`runPowerRules`) — один такт раз на 10 с у процесі API: бере свіжий стан інвертора зі
- * StateStore, вирішує (engine.ts) і шле команду в Tuya. Стан правила (normal/shed) — у БД, тож
- * перезапуск API не «забуває», що розетку вимкнули ми. Невдала команда не міняє стан і повторюється
- * не частіше раз на хвилину.
+ * Виконавець (`runPowerScenarios`) — один такт раз на 10 с у процесі API: бере свіжий стан інвертора зі
+ * StateStore і тривогу зі стрічки, вирішує (engine.ts) і шле команди в Tuya. Стан сценарію (idle/active)
+ * — у БД, тож перезапуск API не «забуває», що розетки перемкнули ми. Невдала команда не міняє стан і
+ * повторюється не частіше раз на хвилину. Два сценарії на одній розетці не узгоджуються — діє останній.
  */
 import { and, eq } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
-import { devices, powerRules, tuyaAccounts } from "../db/schema.ts";
+import { needsInverter, type PowerCondition, type PowerScenarioInput } from "@deye/shared";
+import { devices, powerScenarios, tuyaAccounts } from "../db/schema.ts";
 import { badRequest, notFound } from "../lib/errors.ts";
 import type { StateStore } from "../state/store.ts";
 import { isTuyaRegion, TuyaClient, TuyaError, type TuyaCredentials, type TuyaDevice } from "../tuya/client.ts";
-import { decide, type PowerState, type PowerTrigger, type RuleMemory } from "./engine.ts";
+import { decideScenario, STALE_MS, type ScenarioMemory, type ScenarioState } from "./engine.ts";
 
 type Db = PgDatabase<any, any, any>;
 export type TuyaFactory = (c: TuyaCredentials) => TuyaClient;
@@ -77,90 +78,112 @@ export async function setSwitch(db: Db, orgId: string, tuyaId: string, code: str
   try { await cl.setSwitch(tuyaId, code, value); } catch (e) { throw tuyaHttp(e); }
 }
 
-export interface RuleInput {
-  deviceId: string; tuyaDeviceId: string; tuyaName?: string; code?: string;
-  trigger: PowerTrigger; socBelow?: number | null; delayS?: number; restore?: boolean; enabled?: boolean;
-}
-
 async function ownDevice(db: Db, orgId: string, deviceId: string) {
   const [d] = await db.select({ id: devices.id }).from(devices).where(and(eq(devices.id, deviceId), eq(devices.orgId, orgId)));
   if (!d) throw badRequest("Інвертор не належить організації", "power_device");
 }
 
-function checkTrigger(trigger: PowerTrigger, socBelow: number | null | undefined) {
-  if (trigger === "soc_below" && (socBelow === null || socBelow === undefined)) throw badRequest("Вкажіть поріг заряду", "power_soc");
+async function checkInput(db: Db, orgId: string, s: PowerScenarioInput) {
+  if (needsInverter(s.conditions)) {
+    if (!s.deviceId) throw badRequest("Для умов про мережу, заряд, сонце чи споживання оберіть інвертор", "power_device");
+    await ownDevice(db, orgId, s.deviceId);
+  }
 }
 
-export async function listRules(db: Db, orgId: string) {
-  return db.select().from(powerRules).where(eq(powerRules.orgId, orgId)).orderBy(powerRules.createdAt);
+export async function listScenarios(db: Db, orgId: string) {
+  return db.select().from(powerScenarios).where(eq(powerScenarios.orgId, orgId)).orderBy(powerScenarios.createdAt);
 }
 
-export async function createRule(db: Db, orgId: string, r: RuleInput) {
-  await ownDevice(db, orgId, r.deviceId);
-  checkTrigger(r.trigger, r.socBelow);
-  const [row] = await db.insert(powerRules).values({
-    orgId, deviceId: r.deviceId, tuyaDeviceId: r.tuyaDeviceId, tuyaName: r.tuyaName ?? "", code: r.code ?? "switch_1",
-    trigger: r.trigger, socBelow: r.trigger === "soc_below" ? r.socBelow ?? null : null,
-    delayS: r.delayS ?? 30, restore: r.restore ?? true, enabled: r.enabled ?? true,
+export async function createScenario(db: Db, orgId: string, s: PowerScenarioInput) {
+  await checkInput(db, orgId, s);
+  const [row] = await db.insert(powerScenarios).values({
+    ...s, orgId, deviceId: needsInverter(s.conditions) ? s.deviceId : null,
   }).returning();
   return row!;
 }
 
-export async function updateRule(db: Db, orgId: string, id: string, patch: Partial<RuleInput>) {
-  const [cur] = await db.select().from(powerRules).where(and(eq(powerRules.id, id), eq(powerRules.orgId, orgId)));
-  if (!cur) throw notFound("Правило не знайдено");
-  if (patch.deviceId) await ownDevice(db, orgId, patch.deviceId);
-  const trigger = patch.trigger ?? (cur.trigger as PowerTrigger);
-  const socBelow = patch.socBelow !== undefined ? patch.socBelow : cur.socBelow;
-  checkTrigger(trigger, socBelow);
-  const [row] = await db.update(powerRules).set({
-    ...patch, trigger, socBelow: trigger === "soc_below" ? socBelow : null,
-    // змінили умову чи вимкнули правило — вважаємо розетку «нашою» лише до наступного рішення
-    ...(patch.enabled === false ? { state: "normal" } : {}),
-  }).where(eq(powerRules.id, id)).returning();
+/** Повна заміна вмісту; стан скидаємо в idle, лише якщо сценарій вимкнули (розетки лишаються як є). */
+export async function updateScenario(db: Db, orgId: string, id: string, s: PowerScenarioInput) {
+  const [cur] = await db.select({ id: powerScenarios.id }).from(powerScenarios).where(and(eq(powerScenarios.id, id), eq(powerScenarios.orgId, orgId)));
+  if (!cur) throw notFound("Сценарій не знайдено");
+  await checkInput(db, orgId, s);
+  const [row] = await db.update(powerScenarios).set({
+    ...s, deviceId: needsInverter(s.conditions) ? s.deviceId : null, lastError: null,
+    ...(s.enabled ? {} : { state: "idle" }),
+  }).where(eq(powerScenarios.id, id)).returning();
   memory.delete(id);
   return row!;
 }
 
-export async function deleteRule(db: Db, orgId: string, id: string) {
-  await db.delete(powerRules).where(and(eq(powerRules.id, id), eq(powerRules.orgId, orgId)));
+export async function setScenarioEnabled(db: Db, orgId: string, id: string, enabled: boolean) {
+  const [row] = await db.update(powerScenarios).set({ enabled, ...(enabled ? {} : { state: "idle" }) })
+    .where(and(eq(powerScenarios.id, id), eq(powerScenarios.orgId, orgId))).returning();
+  if (!row) throw notFound("Сценарій не знайдено");
+  memory.delete(id);
+  return row;
+}
+
+export async function deleteScenario(db: Db, orgId: string, id: string) {
+  await db.delete(powerScenarios).where(and(eq(powerScenarios.id, id), eq(powerScenarios.orgId, orgId)));
   memory.delete(id);
 }
 
-const memory = new Map<string, RuleMemory & { retryAt: number }>();
+const memory = new Map<string, ScenarioMemory & { retryAt: number }>();
 
 export interface PowerLog { info: (o: object, m: string) => void; warn: (o: object, m: string) => void }
+export type AlertLookup = (c: Extract<PowerCondition, { t: "alert" }>) => Promise<boolean | null>;
 
-/** Один такт усіх увімкнених правил. Повертає, скільки команд відправлено (для тестів і журналу). */
-export async function runPowerRules(db: Db, store: StateStore, log: PowerLog, now = Date.now(), make?: TuyaFactory): Promise<number> {
-  const rules = await db.select({ r: powerRules, devOrg: devices.orgId }).from(powerRules)
-    .innerJoin(devices, eq(devices.id, powerRules.deviceId)).where(eq(powerRules.enabled, true));
+/** Один такт усіх увімкнених сценаріїв. Повертає, скільки команд розеткам відправлено. */
+export async function runPowerScenarios(db: Db, store: StateStore, log: PowerLog, opts: { now?: number; make?: TuyaFactory; alert?: AlertLookup } = {}): Promise<number> {
+  const now = opts.now ?? Date.now();
+  const rows = await db.select({ s: powerScenarios, devOrg: devices.orgId }).from(powerScenarios)
+    .leftJoin(devices, eq(devices.id, powerScenarios.deviceId)).where(eq(powerScenarios.enabled, true));
   let sent = 0;
-  for (const { r, devOrg } of rules) {
-    if (devOrg !== r.orgId) continue;                 // інвертор відвʼязали — чужими даними розеткою не керуємо
-    const mem = memory.get(r.id) ?? { since: null, retryAt: 0 };
-    memory.set(r.id, mem);
+  for (const { s, devOrg } of rows) {
+    const mem = memory.get(s.id) ?? { since: null, retryAt: 0 };
+    memory.set(s.id, mem);
     if (now < mem.retryAt) continue;
-    const snap = await store.get(r.deviceId);
-    const d = decide({ trigger: r.trigger as PowerTrigger, socBelow: r.socBelow, delayS: r.delayS, restore: r.restore, state: r.state as PowerState },
-      snap?.metrics ?? null, snap ? Date.parse(snap.updatedAt) : null, now, mem);
+    // інвертор відвʼязали від організації — його даними (як і застарілими) нічого не вирішуємо
+    let metrics = null;
+    if (s.deviceId && devOrg === s.orgId) {
+      const snap = await store.get(s.deviceId);
+      if (snap && now - Date.parse(snap.updatedAt) <= STALE_MS) metrics = snap.metrics;
+    }
+    const alerts = new Map<string, boolean | null>();
+    for (const c of s.conditions) {
+      if (c.t === "alert") alerts.set(JSON.stringify(c), opts.alert ? await opts.alert(c).catch(() => null) : null);
+    }
+    const d = decideScenario({ conditions: s.conditions, delayS: s.delayS, state: s.state as ScenarioState },
+      { metrics, now, alert: (c) => alerts.get(JSON.stringify(c)) ?? null }, mem);
     if (d.kind === "wait") continue;
-    const next: PowerState = d.kind === "shed" ? "shed" : "normal";
-    const value = d.kind === "shed" ? false : d.command;
+    const next: ScenarioState = d.kind === "activate" ? "active" : "idle";
+    const value = d.kind === "activate" ? s.turnOn : !s.turnOn;
+    const command = d.kind === "activate" || s.revert;
     try {
-      if (d.kind === "shed" || d.command) {
-        const c = await credOf(db, r.orgId);
+      if (command) {
+        const c = await credOf(db, s.orgId);
         if (!c) throw new TuyaError("no_account", "хмару Tuya не підключено");
-        await clientFor(c, make).setSwitch(r.tuyaDeviceId, r.code, value);
-        sent++;
+        const cl = clientFor(c, opts.make);
+        const errors: string[] = [];
+        for (const t of s.targets) {
+          try { await cl.setSwitch(t.tuyaDeviceId, t.code, value); sent++; }
+          catch (e) { errors.push(`${t.name || t.tuyaDeviceId}: ${e instanceof Error ? e.message : String(e)}`); }
+        }
+        if (errors.length === s.targets.length) throw new Error(errors.join("; "));
+        if (errors.length) {
+          // частина розеток не відповіла — стан міняємо (решта вже перемкнута), помилку показуємо
+          await db.update(powerScenarios).set({ state: next, lastActionAt: new Date(now), lastError: errors.join("; ").slice(0, 300) }).where(eq(powerScenarios.id, s.id));
+          log.warn({ scenario: s.id, errors }, "power: частина розеток не перемкнулась");
+          continue;
+        }
       }
-      await db.update(powerRules).set({ state: next, lastActionAt: new Date(now), lastError: null }).where(eq(powerRules.id, r.id));
-      log.info({ rule: r.id, device: r.deviceId, plug: r.tuyaName || r.tuyaDeviceId, state: next }, d.kind === "shed" ? "power: розетку вимкнено" : "power: розетку повернуто");
+      await db.update(powerScenarios).set({ state: next, lastActionAt: new Date(now), lastError: null }).where(eq(powerScenarios.id, s.id));
+      log.info({ scenario: s.id, name: s.name, state: next, value, command }, d.kind === "activate" ? "power: сценарій спрацював" : "power: сценарій завершився");
     } catch (e) {
       mem.retryAt = now + RETRY_MS;
-      mem.since = now - r.delayS * 1000;              // умова вже підтверджена — наступна спроба без нового очікування
-      await db.update(powerRules).set({ lastError: String(e instanceof Error ? e.message : e).slice(0, 300) }).where(eq(powerRules.id, r.id));
-      log.warn({ rule: r.id, err: String(e) }, "power: команда розетці не пройшла");
+      mem.since = now - s.delayS * 1000;              // умови вже підтверджені — наступна спроба без нового очікування
+      await db.update(powerScenarios).set({ lastError: String(e instanceof Error ? e.message : e).slice(0, 300) }).where(eq(powerScenarios.id, s.id));
+      log.warn({ scenario: s.id, err: String(e) }, "power: команда розеткам не пройшла");
     }
   }
   return sent;

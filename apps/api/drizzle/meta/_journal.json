@@ -176,6 +176,13 @@
       "when": 1797677908553,
       "tag": "0024_tuya_power",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797680358250,
+      "tag": "0025_power_scenarios",
+      "breakpoints": true
     }
   ]
 }

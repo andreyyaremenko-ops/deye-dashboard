@@ -9,7 +9,7 @@ import { startLoggerServer } from "./solarman/server.ts";
 import { startAnenjiServer } from "./anenji/server.ts";
 import { parseUdpTokens, startUdpJsonServer } from "./udpjson/server.ts";
 import { loadTlsCert, startFelicityServer, upstreamFactory } from "./felicity/server.ts";
-import { runPowerRules } from "./power/service.ts";
+import { runPowerScenarios } from "./power/service.ts";
 import { createMonoClient } from "./billing/mono.ts";
 import { expireSubscriptions } from "./billing/service.ts";
 import { notifyExpired, sendExpiryReminders } from "./billing/reminders.ts";
@@ -112,12 +112,12 @@ anenji = startAnenjiServer({ db, ingest, log: app.log }, config.ANENJI_PORT);
 // ESP32 біля інвертора, що сам рахує метрики і шле їх у JSON: той самий номер порту, але UDP
 udpJson = startUdpJsonServer({ db, ingest, log: app.log, tokens: parseUdpTokens(config.UDPJSON_TOKENS) }, config.UDPJSON_PORT);
 
-// Розумні розетки (Tuya): правила «зникла мережа / низький заряд -> вимкнути» раз на 10 с
+// Розумні розетки (Tuya): сценарії (мережа, заряд, сонце, споживання, час, тривога) раз на 10 с
 let powerBusy = false;
 const powerTimer = setInterval(() => {
   if (powerBusy) return;
   powerBusy = true;
-  runPowerRules(db, store, app.log).catch((e) => app.log.warn({ err: String(e) }, "power: такт впав")).finally(() => { powerBusy = false; });
+  runPowerScenarios(db, store, app.log, { alert: async (c) => (await feeds.alertFor(c))?.active ?? null }).catch((e) => app.log.warn({ err: String(e) }, "power: такт впав")).finally(() => { powerBusy = false; });
 }, 10_000);
 
 // Модулі Felicity (IOTH2407): MQTT поверх TLS, ретрансляція в хмару Felicity, опитування раз на 10 с

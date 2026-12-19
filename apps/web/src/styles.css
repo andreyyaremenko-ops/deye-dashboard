@@ -471,3 +471,14 @@ html, body { overflow-x: hidden; }
 .talk-btn:disabled { background: #44506a; box-shadow: none; }
 .talk-mic { pointer-events: none; }
 .talk-label { font-size: 14px; opacity: .8; }
+
+/* сценарії розумних розеток (pages/Plugs.tsx) */
+.scenario-editor { margin-top: .8rem; padding: .9rem 1rem; border: 1px solid var(--line-2); border-radius: var(--radius-s); display: grid; gap: .5rem; }
+.scenario-editor h4 { margin: 0; }
+.cond-row { align-items: center; gap: .4rem; }
+.cond-row select, .cond-row input[type=time] { width: auto; }
+.cond-row .days { display: inline-flex; gap: .35rem; flex-wrap: wrap; }
+.plug-picks { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.scenario-editor label:has(> input[type=radio]), .scenario-editor label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: .3rem; }
+.scenario-editor input[type=radio], .scenario-editor input[type=checkbox] { width: auto; margin: 0; }
+.scenario-editor .choice { display: flex; gap: 1rem; align-items: center; }

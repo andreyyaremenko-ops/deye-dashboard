@@ -1,24 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { powerScenarioInputSchema } from "@deye/shared";
 import * as power from "../power/service.ts";
 import { TUYA_REGIONS } from "../tuya/client.ts";
 import { member, orgParams, type Deps } from "./common.ts";
 
 const tuyaId = z.string().regex(/^[A-Za-z0-9]{6,64}$/);
 const code = z.string().regex(/^switch(_\d{1,2})?$/);
-const ruleParams = orgParams.extend({ id: z.uuid() });
-const ruleBody = z.object({
-  deviceId: z.string().min(1).max(64),
-  tuyaDeviceId: tuyaId,
-  tuyaName: z.string().max(100).optional(),
-  code: code.optional(),
-  trigger: z.enum(["grid_down", "soc_below"]),
-  socBelow: z.number().int().min(5).max(95).nullable().optional(),
-  delayS: z.number().int().min(0).max(3600).optional(),
-  restore: z.boolean().optional(),
-  enabled: z.boolean().optional(),
-});
-
+const scenarioParams = orgParams.extend({ id: z.uuid() });
 /** Розумні розетки (Tuya): лише адмін — ці кнопки вмикають і вимикають реальні прилади. */
 export async function powerRoutes(app: FastifyInstance, deps: Deps) {
   const { db } = deps;
@@ -51,21 +40,26 @@ export async function powerRoutes(app: FastifyInstance, deps: Deps) {
     return { ok: true };
   });
 
-  app.get("/api/orgs/:orgId/power-rules", async (req) => {
+  app.get("/api/orgs/:orgId/power-scenarios", async (req) => {
     const { orgId } = await member(deps, req, orgParams, "admin");
-    return power.listRules(db, orgId);
+    return power.listScenarios(db, orgId);
   });
-  app.post("/api/orgs/:orgId/power-rules", async (req) => {
+  app.post("/api/orgs/:orgId/power-scenarios", async (req) => {
     const { orgId } = await member(deps, req, orgParams, "admin");
-    return power.createRule(db, orgId, ruleBody.parse(req.body));
+    return power.createScenario(db, orgId, powerScenarioInputSchema.parse(req.body));
   });
-  app.patch("/api/orgs/:orgId/power-rules/:id", async (req) => {
-    const { orgId, id } = await member(deps, req, ruleParams, "admin");
-    return power.updateRule(db, orgId, id, ruleBody.partial().parse(req.body));
+  app.put("/api/orgs/:orgId/power-scenarios/:id", async (req) => {
+    const { orgId, id } = await member(deps, req, scenarioParams, "admin");
+    return power.updateScenario(db, orgId, id, powerScenarioInputSchema.parse(req.body));
   });
-  app.delete("/api/orgs/:orgId/power-rules/:id", async (req, reply) => {
-    const { orgId, id } = await member(deps, req, ruleParams, "admin");
-    await power.deleteRule(db, orgId, id);
+  app.patch("/api/orgs/:orgId/power-scenarios/:id", async (req) => {
+    const { orgId, id } = await member(deps, req, scenarioParams, "admin");
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
+    return power.setScenarioEnabled(db, orgId, id, enabled);
+  });
+  app.delete("/api/orgs/:orgId/power-scenarios/:id", async (req, reply) => {
+    const { orgId, id } = await member(deps, req, scenarioParams, "admin");
+    await power.deleteScenario(db, orgId, id);
     return reply.code(204).send();
   });
 }
