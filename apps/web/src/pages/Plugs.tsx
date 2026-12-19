@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { describeCondition, needsInverter, type PowerCondition, type PowerScenarioInput, type PowerTarget } from "@deye/shared";
+import { describeCondition, needsInverter, selfLoop, type PowerCondition, type PowerScenarioInput, type PowerTarget } from "@deye/shared";
 import { api, type Device, type Org, type PowerScenario, type TuyaDevice, type TuyaSettings } from "../api.ts";
 import { Btn, Card, ErrorBox, Field, fmtDate, useAction } from "../components/ui.tsx";
 
 /**
  * Розумні розетки (Tuya / Smart Life): ключі хмарного проєкту, список розеток з ручним перемиканням
- * і сценарії: умови (мережа, заряд, сонце, споживання, час, тривога) -> увімкнути чи вимкнути розетки.
+ * і сценарії: умови (мережа, заряд, сонце, споживання, потужність розетки, час, тривога) -> увімкнути чи вимкнути розетки.
  * Сценарії виконує сервер раз на 10 с.
  */
 export function PlugsCard({ org }: { org: Org }) {
@@ -114,6 +114,7 @@ export function PlugsCard({ org }: { org: Org }) {
                 <div className="grow"><b>{p.name}</b><div className="muted small">{CAT_LABEL[p.category] ?? p.category}</div></div>
                 <span className={`net-badge ${p.online ? "ok" : "off"}`}><i />{p.online ? "на звʼязку" : "не в мережі"}</span>
               </div>
+              {p.online && p.meter && <MeterRow m={p.meter} off={p.switches.length > 0 && !on} />}
               {p.switches.map((sw) => {
                 const busy = pending.has(p.id + "|" + sw.code);
                 return <button key={sw.code} type="button" className={`plug-switch${sw.value ? " on" : ""}${busy ? " busy" : ""}`} disabled={busy || !p.online}
@@ -123,7 +124,7 @@ export function PlugsCard({ org }: { org: Org }) {
                   <span className="knob-track"><span className="knob" /></span>
                 </button>;
               })}
-              {!p.switches.length && <div className="muted small">лише стан звʼязку, вимикача немає</div>}
+              {!p.switches.length && !p.meter && <div className="muted small">лише стан звʼязку, вимикача немає</div>}
               {by.length > 0 && <div className="plug-by small">{by.map((r) => <span key={r.id} className={`plug-chip${r.state === "active" ? " active" : ""}`} title={r.state === "active" ? "Сценарій зараз діє" : "Сценарій чекає умов"}>{r.state === "active" ? "● " : ""}{r.name}</span>)}</div>}
             </div>;
           })}
@@ -146,11 +147,24 @@ export function PlugsCard({ org }: { org: Org }) {
             </td>
           </tr>)}
         </tbody></table>}
-      {editing ? <ScenarioEditor org={org} plugs={switchable} devs={devs} initial={editing === "new" ? null : editing}
+      {editing ? <ScenarioEditor org={org} plugs={switchable} meters={plugs.filter((p) => p.meter?.powerW !== undefined)} devs={devs} initial={editing === "new" ? null : editing}
           onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await loadAll(); }} />
         : switchable.length > 0 && <div style={{ marginTop: ".8rem" }}><Btn kind="primary" onClick={() => setEditing("new")}>Новий сценарій</Btn></div>}
     </>}
   </Card>;
+}
+
+const uk = (v: number, digits: number) => v.toLocaleString("uk-UA", { maximumFractionDigits: digits });
+
+/** Виміри самої розетки. Вимкнена не бере нічого, хоч у хмарі може лежати старий замір. */
+function MeterRow({ m, off }: { m: NonNullable<TuyaDevice["meter"]>; off: boolean }) {
+  const w = off ? 0 : m.powerW;
+  const rest = [m.voltageV !== undefined && `${uk(m.voltageV, 0)} В`, !off && m.currentA !== undefined && `${uk(m.currentA, 1)} А`,
+    m.energyKwh !== undefined && `${uk(m.energyKwh, 0)} кВт·год усього`].filter(Boolean);
+  return <div className="plug-meter">
+    {w !== undefined && <b>{w >= 1000 ? `${uk(w / 1000, 2)} кВт` : `${uk(w, 0)} Вт`}</b>}
+    <span className="muted small">{rest.join(" · ")}</span>
+  </div>;
 }
 
 /** Категорії Tuya: https://developer.tuya.com/en/docs/iot/standarddescription */
@@ -169,13 +183,14 @@ const KINDS: { t: PowerCondition["t"]; label: string; make: () => PowerCondition
   { t: "soc", label: "Заряд батареї", make: () => ({ t: "soc", op: "lt", v: 30 }) },
   { t: "pv", label: "Сонце (генерація)", make: () => ({ t: "pv", op: "gt", v: 2000 }) },
   { t: "load", label: "Споживання", make: () => ({ t: "load", op: "gt", v: 3000 }) },
+  { t: "plug", label: "Потужність розетки", make: () => ({ t: "plug", tuyaDeviceId: "", name: "", op: "gt", v: 500 }) },
   { t: "time", label: "Час", make: () => ({ t: "time", from: "23:00", to: "07:00", days: [] }) },
   { t: "alert", label: "Повітряна тривога", make: () => ({ t: "alert", oblast: "", regionId: null, regionName: null }) },
 ];
 const DAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
 type District = { id: string; name: string; communities: { id: string; name: string }[] };
 
-function ConditionRow({ c, onChange, onRemove }: { c: PowerCondition; onChange: (c: PowerCondition) => void; onRemove: () => void }) {
+function ConditionRow({ c, meters, onChange, onRemove }: { c: PowerCondition; meters: TuyaDevice[]; onChange: (c: PowerCondition) => void; onRemove: () => void }) {
   const [oblasts, setOblasts] = useState<string[]>([]);
   const [districts, setDistricts] = useState<District[]>([]);
   const oblast = c.t === "alert" ? c.oblast : "";
@@ -191,6 +206,11 @@ function ConditionRow({ c, onChange, onRemove }: { c: PowerCondition; onChange: 
     {c.t === "grid" && <select value={c.down ? "down" : "up"} onChange={(e) => onChange({ ...c, down: e.currentTarget.value === "down" })}><option value="down">немає (зникла)</option><option value="up">є</option></select>}
     {c.t === "soc" && <>{op(c.op, (o) => onChange({ ...c, op: o }))}<input type="number" min={1} max={100} value={c.v} onChange={(e) => onChange({ ...c, v: Number(e.currentTarget.value) })} style={{ width: "5rem" }} /> %</>}
     {(c.t === "pv" || c.t === "load") && <>{op(c.op, (o) => onChange({ ...c, op: o }))}<input type="number" min={0} step={0.1} value={c.v / 1000} onChange={(e) => onChange({ ...c, v: Math.round(Number(e.currentTarget.value) * 1000) })} style={{ width: "5rem" }} /> кВт</>}
+    {c.t === "plug" && <><select value={c.tuyaDeviceId} onChange={(e) => { const id = e.currentTarget.value; onChange({ ...c, tuyaDeviceId: id, name: meters.find((m) => m.id === id)?.name ?? "" }); }}>
+        <option value="">— розетка —</option>
+        {c.tuyaDeviceId && !meters.some((m) => m.id === c.tuyaDeviceId) && <option value={c.tuyaDeviceId}>{c.name || c.tuyaDeviceId} (недоступна)</option>}
+        {meters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+      {op(c.op, (o) => onChange({ ...c, op: o }))}<input type="number" min={1} step={10} value={c.v} onChange={(e) => onChange({ ...c, v: Math.round(Number(e.currentTarget.value)) })} style={{ width: "6rem" }} /> Вт</>}
     {c.t === "time" && <>з <input type="time" value={c.from} onChange={(e) => onChange({ ...c, from: e.currentTarget.value })} /> до <input type="time" value={c.to} onChange={(e) => onChange({ ...c, to: e.currentTarget.value })} />
       <span className="days">{DAYS.map((d, i) => { const n = i + 1, on = c.days.includes(n); return <label key={d} className="small"><input type="checkbox" checked={on} onChange={() => onChange({ ...c, days: on ? c.days.filter((x) => x !== n) : [...c.days, n].sort() })} />{d}</label>; })}</span>
       <span className="muted small">{c.days.length ? "" : "щодня"}</span></>}
@@ -205,7 +225,7 @@ function ConditionRow({ c, onChange, onRemove }: { c: PowerCondition; onChange: 
   </div>;
 }
 
-function ScenarioEditor({ org, plugs, devs, initial, onClose, onSaved }: { org: Org; plugs: TuyaDevice[]; devs: Device[]; initial: PowerScenario | null; onClose: () => void; onSaved: () => Promise<void> }) {
+function ScenarioEditor({ org, plugs, meters, devs, initial, onClose, onSaved }: { org: Org; plugs: TuyaDevice[]; meters: TuyaDevice[]; devs: Device[]; initial: PowerScenario | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const opts = plugs.flatMap((p) => p.switches.map((s) => ({ key: `${p.id}|${s.code}`, label: p.switches.length > 1 ? `${p.name} · ${s.code}` : p.name, target: { tuyaDeviceId: p.id, code: s.code, name: p.switches.length > 1 ? `${p.name} · ${s.code}` : p.name } as PowerTarget })));
   const [name, setName] = useState(initial?.name ?? "");
   const [conds, setConds] = useState<PowerCondition[]>(initial?.conditions ?? [{ t: "grid", down: true }]);
@@ -226,13 +246,14 @@ function ScenarioEditor({ org, plugs, devs, initial, onClose, onSaved }: { org: 
     else await api.post(`/api/orgs/${org.id}/power-scenarios`, body);
     await onSaved();
   });
+  const loop = selfLoop({ conditions: conds, revert, targets: [...picked].map((k) => ({ tuyaDeviceId: k.split("|")[0]!, code: "switch", name: "" })) });
   const toggle = (k: string) => setPicked((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   return <div className="scenario-editor">
     <h4>{initial ? "Змінити сценарій" : "Новий сценарій"}</h4>
     <Field label="Назва"><input value={name} onChange={(e) => setName(e.currentTarget.value)} placeholder="Напр. «Сонце в бойлер»" maxLength={80} /></Field>
     <p className="small"><b>Якщо</b> одночасно:</p>
-    {conds.map((c, i) => <ConditionRow key={i} c={c} onChange={(n) => setConds((cs) => cs.map((x, j) => j === i ? n : x))} onRemove={() => setConds((cs) => cs.filter((_, j) => j !== i))} />)}
+    {conds.map((c, i) => <ConditionRow key={i} c={c} meters={meters} onChange={(n) => setConds((cs) => cs.map((x, j) => j === i ? n : x))} onRemove={() => setConds((cs) => cs.filter((_, j) => j !== i))} />)}
     {conds.length < 8 && <div><Btn kind="ghost" onClick={() => setConds((cs) => [...cs, { t: "soc", op: "lt", v: 30 }])}>+ умова</Btn></div>}
     {inv && <Field label="Інвертор (мережа, заряд, сонце, споживання)"><select value={deviceId} onChange={(e) => setDeviceId(e.currentTarget.value)}>{devs.map((d) => <option key={d.id} value={d.id}>{d.name ?? d.id}</option>)}</select></Field>}
     <div className="choice small"><b>То</b>
@@ -244,9 +265,10 @@ function ScenarioEditor({ org, plugs, devs, initial, onClose, onSaved }: { org: 
       <label className="small"><input type="checkbox" checked={revert} onChange={(e) => setRevert(e.currentTarget.checked)} /> коли умови минуть — {turnOn ? "вимкнути" : "увімкнути"} назад</label>
       <Field label="Затримка, с"><input type="number" min={0} max={3600} value={delay} onChange={(e) => setDelay(Number(e.currentTarget.value))} style={{ width: "6rem" }} /></Field>
     </div>
-    <p className="muted small">Умови мають триматися весь час затримки, і назад — так само. Пороги заряду, сонця й споживання мають запас (5 % / 10 %), щоб розетка не клацала туди-сюди. Якщо від інвертора понад 2 хв немає даних, сценарій нічого не перемикає.</p>
+    <p className="muted small">Умови мають триматися весь час затримки, і назад — так само. Пороги заряду, сонця й споживання мають запас (5 % / 10 %), щоб розетка не клацала туди-сюди. Потужність розеток сервер бере з хмари Tuya раз на 2 хв, тож така умова спрацьовує не миттєво. Якщо від інвертора понад 2 хв немає даних, сценарій нічого не перемикає.</p>
+    {loop && <p className="error small">Умова дивиться на потужність тієї ж розетки, яку перемикає сценарій. Зніміть «коли умови минуть», інакше розетка клацатиме без кінця.</p>}
     <div className="row">
-      <Btn kind="primary" onClick={() => save.run(undefined)} disabled={save.busy || picked.size === 0 || conds.length === 0 || (inv && !deviceId)}>{save.busy ? "Зберігаємо…" : "Зберегти"}</Btn>
+      <Btn kind="primary" onClick={() => save.run(undefined)} disabled={save.busy || loop || conds.some((c) => c.t === "plug" && (!c.tuyaDeviceId || c.v < 1)) || picked.size === 0 || conds.length === 0 || (inv && !deviceId)}>{save.busy ? "Зберігаємо…" : "Зберегти"}</Btn>
       <Btn onClick={onClose}>Скасувати</Btn>
     </div>
     <ErrorBox err={save.err} />

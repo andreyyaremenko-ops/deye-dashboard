@@ -81,7 +81,7 @@ export interface LiveStream { id: string; name: string; pathId: string; whipUrl:
 export interface TelegramState { enabled: boolean; botUsername: string | null; links: { id: string; tgName: string; createdAt: string }[] }
 export interface NvrSettings { baseUrl: string; tokenHint: string; updatedAt: string }
 export interface TuyaSettings { region: string; accessId: string; secretHint: string; updatedAt: string }
-export interface TuyaDevice { id: string; name: string; online: boolean; category: string; switches: { code: string; value: boolean }[] }
+export interface TuyaDevice { id: string; name: string; online: boolean; category: string; switches: { code: string; value: boolean }[]; meter?: { powerW?: number; voltageV?: number; currentA?: number; energyKwh?: number } }
 export interface PowerScenario extends PowerScenarioInput {
   id: string; state: "idle" | "active"; lastActionAt: string | null; lastError: string | null;
 }

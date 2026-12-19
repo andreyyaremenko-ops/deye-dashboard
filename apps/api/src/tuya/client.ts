@@ -25,7 +25,9 @@ export const isTuyaRegion = (v: string): v is TuyaRegion => v in TUYA_REGIONS;
 export interface TuyaCredentials { region: TuyaRegion; accessId: string; accessSecret: string }
 
 export interface TuyaSwitch { code: string; value: boolean }
-export interface TuyaDevice { id: string; name: string; online: boolean; category: string; switches: TuyaSwitch[] }
+export interface TuyaDevice { id: string; name: string; online: boolean; category: string; switches: TuyaSwitch[]; meter?: TuyaMeter }
+/** Що пристрій міряє сам; поля, яких він не має, відсутні. */
+export interface TuyaMeter { powerW?: number; voltageV?: number; currentA?: number; energyKwh?: number }
 
 export class TuyaError extends Error {
   readonly code: string;
@@ -53,7 +55,44 @@ export function switchesOf(status: unknown): TuyaSwitch[] {
     .map((s) => ({ code: s.code, value: s.value }));
 }
 
+/** Коди вимірів. `add_ele` свідомо не беремо: то приріст між звітами, а не лічильник. */
+const METER_CODES: Record<string, keyof TuyaMeter> = {
+  cur_power: "powerW", power_total: "powerW", cur_voltage: "voltageV", cur_current: "currentA", forward_energy_total: "energyKwh",
+};
+/** Множник до наших одиниць (Вт, В, А, кВт·год) для кожного коду пристрою. */
+export type TuyaScales = Record<string, number>;
+
+/** Масштаб і одиниця в кожної моделі свої (cur_power буває і 0.1, і 0.01 Вт), тому лише зі специфікації. */
+export function scalesOf(spec: unknown): TuyaScales {
+  const out: TuyaScales = {};
+  const list = (spec as { status?: unknown } | null)?.status;
+  for (const s of Array.isArray(list) ? list as { code?: string; values?: unknown }[] : []) {
+    if (!s?.code || !(s.code in METER_CODES)) continue;
+    let v: { scale?: unknown; unit?: unknown };
+    try { v = typeof s.values === "string" ? JSON.parse(s.values) : s.values as typeof v; } catch { continue; }
+    if (typeof v?.scale !== "number") continue;
+    const unit = String(v.unit ?? "").toLowerCase();
+    const k = unit === "kw" ? 1000 : unit === "ma" || unit === "mv" ? 0.001 : unit === "wh" || unit === "w·h" ? 0.001 : 1;
+    out[s.code] = k / 10 ** v.scale;
+  }
+  return out;
+}
+
+export function meterOf(status: unknown, scales: TuyaScales): TuyaMeter | undefined {
+  const m: TuyaMeter = {};
+  for (const s of Array.isArray(status) ? status : []) {
+    const key = METER_CODES[s?.code], k = scales[s?.code];
+    if (key && k !== undefined && typeof s.value === "number") m[key] ??= Math.round(s.value * k * 1000) / 1000;
+  }
+  return Object.keys(m).length ? m : undefined;
+}
+
+const hasMeter = (status: unknown) => Array.isArray(status) && status.some((s) => s?.code in METER_CODES);
+const SPEC_RETRY_MS = 10 * 60_000;
+
 export class TuyaClient {
+  /** Специфікації не міняються — по одному запиту на пристрій за життя процесу. */
+  private readonly specs = new Map<string, { scales: TuyaScales; retryAt: number }>();
   private token = "";
   private tokenUntil = 0;
   readonly cred: TuyaCredentials;
@@ -103,18 +142,38 @@ export class TuyaClient {
   /** Пристрої привʼязаних до проєкту акаунтів Smart Life / Tuya (з перемикачами зі статусу). */
   async listDevices(): Promise<TuyaDevice[]> {
     const out: TuyaDevice[] = [];
+    const metered: { dev: TuyaDevice; status: unknown }[] = [];
     let last = "";
     for (let page = 0; page < 20; page++) {
       const q: Record<string, string | number> = { size: 50 };
       if (last) q.last_row_key = last;
       const r = await this.request("GET", "/v1.0/iot-01/associated-users/devices", q) as { devices?: Record<string, unknown>[]; has_more?: boolean; last_row_key?: string };
       for (const d of r?.devices ?? []) {
-        out.push({ id: String(d.id ?? ""), name: String(d.name ?? d.id ?? ""), online: d.online === true, category: String(d.category ?? ""), switches: switchesOf(d.status) });
+        const dev: TuyaDevice = { id: String(d.id ?? ""), name: String(d.name ?? d.id ?? ""), online: d.online === true, category: String(d.category ?? ""), switches: switchesOf(d.status) };
+        out.push(dev);
+        if (dev.id && hasMeter(d.status)) metered.push({ dev, status: d.status });
       }
       if (!r?.has_more || !r.last_row_key) break;
       last = r.last_row_key;
     }
+    for (let i = 0; i < metered.length; i += 5) {
+      await Promise.all(metered.slice(i, i + 5).map(async ({ dev, status }) => { dev.meter = meterOf(status, await this.scales(dev.id)); }));
+    }
     return out.filter((d) => d.id);
+  }
+
+  /** Без специфікації виміри не показуємо: вгаданий масштаб дав би помилку в 10 разів. */
+  private async scales(id: string): Promise<TuyaScales> {
+    const known = this.specs.get(id);
+    if (known && Date.now() < known.retryAt) return known.scales;
+    try {
+      const scales = scalesOf(await this.request("GET", `/v1.0/iot-03/devices/${encodeURIComponent(id)}/specification`));
+      this.specs.set(id, { scales, retryAt: Infinity });
+      return scales;
+    } catch {
+      this.specs.set(id, { scales: {}, retryAt: Date.now() + SPEC_RETRY_MS });
+      return {};
+    }
   }
 
   async status(deviceId: string): Promise<TuyaSwitch[]> {

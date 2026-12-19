@@ -8,12 +8,12 @@
  */
 import { and, eq } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
-import { needsInverter, type PowerCondition, type PowerScenarioInput } from "@deye/shared";
+import { needsInverter, selfLoop, type PowerCondition, type PowerScenarioInput } from "@deye/shared";
 import { devices, powerScenarios, tuyaAccounts } from "../db/schema.ts";
 import { badRequest, notFound } from "../lib/errors.ts";
 import type { StateStore } from "../state/store.ts";
 import { isTuyaRegion, TuyaClient, TuyaError, type TuyaCredentials, type TuyaDevice } from "../tuya/client.ts";
-import { decideScenario, STALE_MS, type ScenarioMemory, type ScenarioState } from "./engine.ts";
+import { decideScenario, evalCondition, STALE_MS, type EvalContext, type ScenarioMemory, type ScenarioState } from "./engine.ts";
 
 type Db = PgDatabase<any, any, any>;
 export type TuyaFactory = (c: TuyaCredentials) => TuyaClient;
@@ -27,6 +27,29 @@ export function clientFor(c: TuyaCredentials, make: TuyaFactory = (x) => new Tuy
   let cl = clients.get(k);
   if (!cl) { cl = make(c); clients.set(k, cl); }
   return cl;
+}
+
+/**
+ * Останній список пристроїв на клієнта — джерело потужності розеток для сценаріїв. Безкоштовний проєкт
+ * Tuya має місячну квоту запитів, тому без потреби не частіше раз на 2 хв (один запит на весь акаунт);
+ * частіше — лише поки сценарій підтверджує зміну (див. runPowerScenarios).
+ */
+const PLUG_POLL_MS = 120_000, PLUG_CONFIRM_MS = 20_000;
+const snapshots = new WeakMap<TuyaClient, { at: number; devices: TuyaDevice[] | null }>();
+
+async function plugPower(cl: TuyaClient, now: number, maxAgeMs: number): Promise<(id: string) => number | null> {
+  let s = snapshots.get(cl);
+  const maxAge = s && !s.devices ? RETRY_MS : maxAgeMs;      // після збою — пауза
+  if (!s || now - s.at >= maxAge) {
+    s = { at: now, devices: await cl.listDevices().catch(() => null) };
+    snapshots.set(cl, s);
+  }
+  return (id) => {
+    const d = s.devices?.find((x) => x.id === id);
+    if (!d?.online || d.meter?.powerW === undefined) return null;
+    // вимкнена розетка нічого не бере, хоч у хмарі ще може лежати останній вимір
+    return d.switches.length && d.switches.every((x) => !x.value) ? 0 : d.meter.powerW;
+  };
 }
 
 const tuyaHttp = (e: unknown) => {
@@ -70,12 +93,16 @@ async function clientOf(db: Db, orgId: string, make?: TuyaFactory) {
 
 export async function listDevices(db: Db, orgId: string, make?: TuyaFactory) {
   const cl = await clientOf(db, orgId, make);
-  try { return await cl.listDevices(); } catch (e) { throw tuyaHttp(e); }
+  try {
+    const list = await cl.listDevices();
+    snapshots.set(cl, { at: Date.now(), devices: list });
+    return list;
+  } catch (e) { throw tuyaHttp(e); }
 }
 
 export async function setSwitch(db: Db, orgId: string, tuyaId: string, code: string, value: boolean, make?: TuyaFactory) {
   const cl = await clientOf(db, orgId, make);
-  try { await cl.setSwitch(tuyaId, code, value); } catch (e) { throw tuyaHttp(e); }
+  try { await cl.setSwitch(tuyaId, code, value); snapshots.delete(cl); } catch (e) { throw tuyaHttp(e); }
 }
 
 async function ownDevice(db: Db, orgId: string, deviceId: string) {
@@ -84,6 +111,7 @@ async function ownDevice(db: Db, orgId: string, deviceId: string) {
 }
 
 async function checkInput(db: Db, orgId: string, s: PowerScenarioInput) {
+  if (selfLoop(s)) throw badRequest("Умова на потужність тієї ж розетки, яку перемикає сценарій: приберіть «потім назад», інакше вона клацатиме без кінця", "power_loop");
   if (needsInverter(s.conditions)) {
     if (!s.deviceId) throw badRequest("Для умов про мережу, заряд, сонце чи споживання оберіть інвертор", "power_device");
     await ownDevice(db, orgId, s.deviceId);
@@ -153,8 +181,15 @@ export async function runPowerScenarios(db: Db, store: StateStore, log: PowerLog
     for (const c of s.conditions) {
       if (c.t === "alert") alerts.set(JSON.stringify(c), opts.alert ? await opts.alert(c).catch(() => null) : null);
     }
-    const d = decideScenario({ conditions: s.conditions, delayS: s.delayS, state: s.state as ScenarioState },
-      { metrics, now, alert: (c) => alerts.get(JSON.stringify(c)) ?? null }, mem);
+    const ctx: EvalContext = { metrics, now, alert: (c) => alerts.get(JSON.stringify(c)) ?? null };
+    // хмару питаємо, лише коли від потужності щось залежить: інша хибна умова вже все вирішила
+    if (s.conditions.some((c) => c.t === "plug") && !s.conditions.some((c) => c.t !== "plug" && evalCondition(c, ctx, s.state === "active") === false)) {
+      const cred = await credOf(db, s.orgId);
+      // зміна чекає підтвердження — беремо свіжий замір, щоб delayS не «підтвердив» той самий сплеск
+      const maxAge = mem.since === null ? PLUG_POLL_MS : Math.min(PLUG_POLL_MS, Math.max(PLUG_CONFIRM_MS, s.delayS * 500));
+      if (cred) ctx.plug = await plugPower(clientFor(cred, opts.make), now, maxAge);
+    }
+    const d = decideScenario({ conditions: s.conditions, delayS: s.delayS, state: s.state as ScenarioState }, ctx, mem);
     if (d.kind === "wait") continue;
     const next: ScenarioState = d.kind === "activate" ? "active" : "idle";
     const value = d.kind === "activate" ? s.turnOn : !s.turnOn;
@@ -169,6 +204,7 @@ export async function runPowerScenarios(db: Db, store: StateStore, log: PowerLog
           try { await cl.setSwitch(t.tuyaDeviceId, t.code, value); sent++; }
           catch (e) { errors.push(`${t.name || t.tuyaDeviceId}: ${e instanceof Error ? e.message : String(e)}`); }
         }
+        snapshots.delete(cl);
         if (errors.length === s.targets.length) throw new Error(errors.join("; "));
         if (errors.length) {
           // частина розеток не відповіла — стан міняємо (решта вже перемкнута), помилку показуємо

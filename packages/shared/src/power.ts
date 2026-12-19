@@ -17,6 +17,8 @@ export const powerConditionSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("pv"), op, v: z.number().int().min(0).max(1_000_000) }),
   /** Споживання, Вт. */
   z.object({ t: z.literal("load"), op, v: z.number().int().min(0).max(1_000_000) }),
+  /** Потужність, яку зараз бере розетка Tuya (вона сама її міряє), Вт. */
+  z.object({ t: z.literal("plug"), tuyaDeviceId: z.string().regex(/^[A-Za-z0-9]{6,64}$/), name: z.string().max(100).default(""), op, v: z.number().int().min(1).max(100_000) }),
   /** Проміжок за Києвом [from, to); через північ — теж. days: 1 = пн … 7 = нд; порожньо — щодня. */
   z.object({ t: z.literal("time"), from: hhmm, to: hhmm, days: z.array(z.number().int().min(1).max(7)).max(7).default([]) }),
   /** Повітряна тривога: уся область або громада/район (regionId), як локація екрана. */
@@ -49,6 +51,13 @@ export type PowerScenarioInput = z.infer<typeof powerScenarioInputSchema>;
 export const ENERGY_CONDITIONS = new Set<PowerCondition["t"]>(["grid", "soc", "pv", "load"]);
 export const needsInverter = (cs: PowerCondition[]) => cs.some((c) => ENERGY_CONDITIONS.has(c.t));
 
+/**
+ * Умова дивиться на потужність тієї ж розетки, яку сценарій перемикає, і має зворотну дію: вимкнули ->
+ * потужність 0 -> умова минула -> увімкнули -> знову. Таке клацало б без кінця, тож не дозволяємо.
+ */
+export const selfLoop = (s: Pick<PowerScenarioInput, "conditions" | "targets" | "revert">) =>
+  s.revert && s.conditions.some((c) => c.t === "plug" && s.targets.some((t) => t.tuyaDeviceId === c.tuyaDeviceId));
+
 const DAY = ["", "пн", "вт", "ср", "чт", "пт", "сб", "нд"];
 const kw = (w: number) => (w >= 1000 ? `${(w / 1000).toLocaleString("uk-UA", { maximumFractionDigits: 1 })} кВт` : `${w} Вт`);
 const cmp = (o: "lt" | "gt") => (o === "lt" ? "<" : ">");
@@ -59,6 +68,7 @@ export function describeCondition(c: PowerCondition): string {
     case "soc": return `заряд ${cmp(c.op)} ${c.v} %`;
     case "pv": return `сонце ${cmp(c.op)} ${kw(c.v)}`;
     case "load": return `споживання ${cmp(c.op)} ${kw(c.v)}`;
+    case "plug": return `${c.name || "розетка"} ${cmp(c.op)} ${kw(c.v)}`;
     case "time": return `${c.from}–${c.to}${c.days.length && c.days.length < 7 ? ` (${[...c.days].sort().map((d) => DAY[d]).join(", ")})` : ""}`;
     case "alert": return `тривога: ${c.regionName ?? c.oblast}`;
   }

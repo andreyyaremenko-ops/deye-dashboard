@@ -20,6 +20,8 @@ export interface EvalContext {
   now: number;
   /** Чи активна тривога для умови; null — стрічка тривог недоступна. */
   alert: (c: Extract<PowerCondition, { t: "alert" }>) => boolean | null;
+  /** Потужність розетки, Вт; null — не в мережі, не міряє або хмара мовчить. */
+  plug?: (tuyaDeviceId: string) => number | null;
 }
 
 const num = (m: Metrics | null, k: string) => (m && typeof m[k] === "number" ? (m[k] as number) : null);
@@ -38,7 +40,7 @@ const toMin = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 function threshold(x: number | null, op: "lt" | "gt", v: number, hyst: number, active: boolean): boolean | null {
   if (x === null) return null;
   const h = active ? hyst : 0;
-  return op === "lt" ? x < v + h : x > v - h;
+  return op === "lt" ? x < v + h : x > v - Math.min(h, v / 2);   // малий поріг: запас не більший за половину, інакше умова не минула б ніколи
 }
 
 /** true / false — виконується чи ні; null — даних немає. `active` — сценарій зараз увімкнений (для гістерезису). */
@@ -49,6 +51,7 @@ export function evalCondition(c: PowerCondition, ctx: EvalContext, active: boole
     case "soc": return threshold(num(m, "bat_soc"), c.op, c.v, SOC_HYST, active);
     case "pv": return threshold(num(m, "pv_w"), c.op, c.v, Math.max(100, c.v * 0.1), active);
     case "load": return threshold(num(m, "load_w"), c.op, c.v, Math.max(100, c.v * 0.1), active);
+    case "plug": return threshold(ctx.plug?.(c.tuyaDeviceId) ?? null, c.op, c.v, Math.max(10, c.v * 0.1), active);
     case "time": {
       const { min, day } = kyivClock(ctx.now);
       const from = toMin(c.from), to = toMin(c.to);

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import type { PowerCondition } from "@deye/shared";
 import { devices, powerScenarios } from "../src/db/schema.ts";
-import { sign, signedUrl, switchesOf, TuyaClient, type TuyaCredentials } from "../src/tuya/client.ts";
+import { meterOf, scalesOf, sign, signedUrl, switchesOf, TuyaClient, type TuyaCredentials } from "../src/tuya/client.ts";
 import { decideScenario, evalCondition, kyivClock, type EvalContext, type ScenarioMemory } from "../src/power/engine.ts";
 import { runPowerScenarios } from "../src/power/service.ts";
 
@@ -76,6 +76,28 @@ describe("Сценарій: умови", () => {
   });
 });
 
+describe("Tuya: виміри", () => {
+  it("масштаб і одиниці — зі специфікації кожного пристрою", () => {
+    const spec = (o: Record<string, object>) => ({ status: Object.entries(o).map(([code, v]) => ({ code, values: JSON.stringify(v) })) });
+    const relay = scalesOf(spec({ cur_power: { unit: "W", scale: 1 }, cur_voltage: { unit: "V", scale: 1 }, cur_current: { unit: "mA", scale: 0 }, add_ele: { scale: 3 } }));
+    expect(meterOf([{ code: "cur_power", value: 7536 }, { code: "cur_voltage", value: 1795 }, { code: "cur_current", value: 4100 }, { code: "add_ele", value: 121 }], relay))
+      .toEqual({ powerW: 753.6, voltageV: 179.5, currentA: 4.1 });
+    const plug = scalesOf(spec({ cur_power: { unit: "W", scale: 2 }, cur_voltage: { unit: "V", scale: 2 }, cur_current: { unit: "A", scale: 3 } }));
+    expect(meterOf([{ code: "cur_power", value: 296276 }, { code: "cur_voltage", value: 18530 }, { code: "cur_current", value: 16055 }], plug))
+      .toEqual({ powerW: 2962.76, voltageV: 185.3, currentA: 16.055 });
+    const ev = scalesOf(spec({ power_total: { unit: "kW", scale: 3 }, forward_energy_total: { unit: "kW·h", scale: 2 } }));
+    expect(meterOf([{ code: "power_total", value: 7200 }, { code: "forward_energy_total", value: 49545 }], ev)).toEqual({ powerW: 7200, energyKwh: 495.45 });
+    expect(meterOf([{ code: "cur_power", value: 100 }], {})).toBeUndefined();      // без специфікації не вгадуємо
+  });
+
+  it("малий поріг «більше»: активний сценарій усе одно колись минає", () => {
+    const c: PowerCondition = { t: "plug", tuyaDeviceId: "bf1234567890abcdef", name: "", op: "gt", v: 10 };
+    const at = (w: number | null) => evalCondition(c, { ...ctx(null), plug: () => w }, true);
+    expect([at(8), at(0), at(null)]).toEqual([true, false, null]);
+    expect(evalCondition({ t: "pv", op: "gt", v: 50 }, ctx({ pv_w: 0 }), true)).toBe(false);
+  });
+});
+
 describe("Сценарій: рішення", () => {
   const surplus: PowerCondition[] = [{ t: "pv", op: "gt", v: 2000 }, { t: "soc", op: "gt", v: 90 }];
 
@@ -98,6 +120,7 @@ describe("Сценарій: рішення", () => {
 
 function fakeCloud() {
   const commands: { id: string; commands: unknown }[] = [];
+  const state = { power: 0, on: true, online: true, lists: 0, specs: 0 };
   let tokens = 0;
   const call = (async (input: string | URL | Request, init?: RequestInit) => {
     const u = new URL(String(input));
@@ -110,15 +133,16 @@ function fakeCloud() {
     if (h.client_id !== ID || h.sign !== want) return reply({ success: false, code: 1004, msg: "sign invalid" });
     if (u.pathname === "/v1.0/token") { tokens++; return reply({ success: true, result: { access_token: `tok${tokens}`, expire_time: 7200 } }); }
     if (h.access_token !== `tok${tokens}`) return reply({ success: false, code: 1010, msg: "token invalid" });
-    if (u.pathname === "/v1.0/iot-01/associated-users/devices") return reply({ success: true, result: { has_more: false, devices: [
-      { id: "bf1234567890abcdef", name: "Бойлер", online: true, category: "cz", status: [{ code: "switch_1", value: true }, { code: "cur_power", value: 0 }] },
+    if (u.pathname === "/v1.0/iot-03/devices/bf1234567890abcdef/specification") { state.specs++; return reply({ success: true, result: { status: [{ code: "cur_power", values: JSON.stringify({ unit: "W", scale: 1 }) }] } }); }
+    if (u.pathname === "/v1.0/iot-01/associated-users/devices" && ++state.lists) return reply({ success: true, result: { has_more: false, devices: [
+      { id: "bf1234567890abcdef", name: "Бойлер", online: state.online, category: "cz", status: [{ code: "switch_1", value: state.on }, { code: "cur_power", value: state.power }] },
       { id: "bf0000000000000001", name: "Датчик", online: true, category: "wsdcg", status: [{ code: "va_temperature", value: 21 }] },
     ] } });
     const m = u.pathname.match(/^\/v1\.0\/iot-03\/devices\/([^/]+)\/commands$/);
     if (m && init!.method === "POST") { commands.push({ id: m[1]!, ...(JSON.parse(body) as { commands: unknown }) }); return reply({ success: true, result: true }); }
     return reply({ success: false, code: 1108, msg: "uri path invalid" });
   }) as typeof fetch;
-  return { call, commands };
+  return { call, commands, state };
 }
 
 
@@ -213,6 +237,41 @@ describe("Розумні розетки: кабінет і виконавець"
     await owner.patch(`/api/orgs/${orgId}/power-scenarios/${sc.id}`, { enabled: false });
     const [row] = await t.db.select().from(powerScenarios).where(eq(powerScenarios.id, sc.id));
     expect(row).toMatchObject({ enabled: false, state: "idle" });
+    await owner.del(`/api/orgs/${orgId}/power-scenarios/${sc.id}`);
+  });
+
+  it("потужність розетки: масштаб зі специфікації, підтвердження свіжим заміром, економія запитів", async () => {
+    const OTHER = { tuyaDeviceId: "bf9999999999999999", code: "switch_1", name: "Зарядка" };
+    const cond = { t: "plug", tuyaDeviceId: BOILER, name: "Бойлер", op: "gt", v: 1000 };
+    // та сама розетка + зворотна дія = нескінченне клацання
+    const loop = await owner.post(`/api/orgs/${orgId}/power-scenarios`, { name: "x", conditions: [cond], targets: [target], turnOn: false });
+    expect(loop.json().error).toBe("power_loop");
+    const sc = (await owner.post(`/api/orgs/${orgId}/power-scenarios`, { name: "Бойлер гріє", conditions: [cond], targets: [OTHER], turnOn: false, delayS: 30 })).json();
+    const T0 = Date.now() + 3600_000;
+    const tick = (s: number) => runPowerScenarios(t.db, t.store, log, { now: T0 + s * 1000, make });
+
+    cloud.state.power = 5000;                          // 500 Вт
+    const lists = cloud.state.lists;
+    for (let s = 0; s < 120; s += 10) expect(await tick(s)).toBe(0);
+    expect(cloud.state.lists - lists).toBe(1);         // один запит на 2 хв
+    cloud.state.power = 20000;                         // сплеск 2 кВт, що минув до підтвердження
+    expect(await tick(120)).toBe(0);
+    cloud.state.power = 5000;
+    for (let s = 130; s <= 160; s += 10) expect(await tick(s)).toBe(0);
+    cloud.state.power = 20000;                         // тепер справді гріє
+    let sent = 0;
+    for (let s = 170; s <= 340; s += 10) sent += await tick(s);
+    expect(sent).toBe(1);
+    expect(cloud.commands.at(-1)).toEqual({ id: OTHER.tuyaDeviceId, commands: [{ code: "switch_1", value: false }] });
+    cloud.state.online = false;                        // без звʼязку — нічого не міняємо
+    for (let s = 350; s <= 700; s += 10) expect(await tick(s)).toBe(0);
+    cloud.state.online = true; cloud.state.on = false; // вимкнули: старий замір не рахується
+    sent = 0;
+    for (let s = 710; s <= 900; s += 10) sent += await tick(s);
+    expect(sent).toBe(1);
+    expect(cloud.commands.at(-1)).toEqual({ id: OTHER.tuyaDeviceId, commands: [{ code: "switch_1", value: true }] });
+    expect(cloud.state.specs).toBe(1);
+    cloud.state.on = true;
     await owner.del(`/api/orgs/${orgId}/power-scenarios/${sc.id}`);
   });
 
