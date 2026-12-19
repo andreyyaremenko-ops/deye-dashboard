@@ -155,9 +155,18 @@ export function Player({ src, fit, sound = false }: { src: string; fit: string; 
         recovers = 0;
         hls.on(Hls.Events.FRAG_BUFFERED, () => { buffered++; });
         const watchdog = window.setTimeout(() => {
-          if (alive && buffered > 1 && v.readyState < 2) { dispatchEvent(new Event(VIDEO_CONFLICT)); again(); }
+          if (!alive || v.readyState >= 2 || buffered === 1) return;
+          if (buffered > 1) dispatchEvent(new Event(VIDEO_CONFLICT));
+          again();       // жодного фрагмента — теж завис, підключаємось заново
         }, STALL_MS);
         hls.on(Hls.Events.ERROR, (_e, data) => {
+          // камера щойно прокинулась: NVR (MediaMTX) доповнює плейлист порожніми фрагментами (EXT-X-GAP), hls.js стає
+          // на них і більше нічого не вантажить — переводимо його на перший справжній
+          if (data.details === Hls.ErrorDetails.FRAG_GAP && !buffered) {
+            const real = hls.levels[data.frag?.level ?? 0]?.details?.fragments.find((f) => !f.gap);
+            if (real) setTimeout(() => { if (alive && !buffered) hls.startLoad(real.start); }, 0);
+            return;
+          }
           if (!data.fatal) return;
           // кодек не підтримується зовсім (найчастіше H.265): ретраї не допоможуть, кажемо прямо
           if (data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR || data.details === Hls.ErrorDetails.BUFFER_INCOMPATIBLE_CODECS_ERROR) {
