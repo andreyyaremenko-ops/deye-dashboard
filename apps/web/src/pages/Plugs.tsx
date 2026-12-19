@@ -48,10 +48,25 @@ export function PlugsCard({ org }: { org: Org }) {
     if (!confirm("Відключити хмару Tuya? Правила перестануть керувати розетками.")) return;
     await api.del(`/api/orgs/${org.id}/tuya`); setResult(null); await loadAll();
   });
+  const [pending, setPending] = useState<Set<string>>(new Set());
   const toggle = useAction(async (a: { plug: TuyaDevice; code: string; value: boolean }) => {
-    await api.post(`/api/orgs/${org.id}/tuya/devices/${a.plug.id}/switch`, { code: a.code, value: a.value });
-    setPlugs((ps) => ps?.map((p) => p.id !== a.plug.id ? p : { ...p, switches: p.switches.map((s) => s.code === a.code ? { ...s, value: a.value } : s) }) ?? ps);
+    const k = a.plug.id + "|" + a.code;
+    setPending((x) => new Set(x).add(k));
+    try {
+      await api.post(`/api/orgs/${org.id}/tuya/devices/${a.plug.id}/switch`, { code: a.code, value: a.value });
+      setPlugs((ps) => ps?.map((p) => p.id !== a.plug.id ? p : { ...p, switches: p.switches.map((s) => s.code === a.code ? { ...s, value: a.value } : s) }) ?? ps);
+    } finally { setPending((x) => { const n = new Set(x); n.delete(k); return n; }); }
   });
+  // стан розеток міняють і сценарії, і люди з телефона — поки сторінка відкрита, оновлюємо раз на 30 с
+  const refreshPlugs = async () => {
+    const p = await api.get<{ devices: TuyaDevice[] }>(`/api/orgs/${org.id}/tuya/devices`).then((x) => x.devices).catch(() => null);
+    if (p) setPlugs(p);
+  };
+  useEffect(() => {
+    if (!isAdmin || !cur) return;
+    const t = setInterval(() => { if (!document.hidden) void refreshPlugs(); }, 30_000);
+    return () => clearInterval(t);
+  }, [org.id, isAdmin, !!cur]);
   const patchRule = useAction(async (a: { id: string; enabled: boolean }) => {
     await api.patch(`/api/orgs/${org.id}/power-scenarios/${a.id}`, { enabled: a.enabled }); await loadAll();
   });
@@ -84,15 +99,35 @@ export function PlugsCard({ org }: { org: Org }) {
 
     {cur && plugs === null && <p className="muted small">Не вдалося отримати список пристроїв з Tuya — перевірте ключі.</p>}
     {cur && plugs && <>
-      <h4>Розетки</h4>
-      {switchable.length === 0 ? <div className="empty">У привʼязаному акаунті немає розеток.</div>
-        : <table className="tbl"><thead><tr><th>Розетка</th><th>Стан</th><th /></tr></thead><tbody>
-          {switchable.map((p) => p.switches.map((s) => <tr key={p.id + s.code}>
-            <td data-l="Розетка">{p.name}{p.switches.length > 1 ? ` · ${s.code}` : ""}{!p.online && <span className="muted small"> (не в мережі)</span>}</td>
-            <td data-l="Стан">{s.value ? "увімкнена" : "вимкнена"}</td>
-            <td className="actions"><Btn kind="ghost" onClick={() => toggle.run({ plug: p, code: s.code, value: !s.value })} disabled={toggle.busy || !p.online}>{s.value ? "Вимкнути" : "Увімкнути"}</Btn></td>
-          </tr>))}
-        </tbody></table>}
+      <div className="row" style={{ alignItems: "center", justifyContent: "space-between" }}>
+        <h4>Пристрої <span className="muted small">{(plugs ?? []).filter((p) => p.online).length} з {(plugs ?? []).length} на звʼязку</span></h4>
+        <Btn kind="ghost" onClick={() => void refreshPlugs()}>Оновити</Btn>
+      </div>
+      {(plugs ?? []).length === 0 ? <div className="empty">У привʼязаному акаунті немає пристроїв.</div>
+        : <div className="plug-grid">
+          {[...switchable, ...(plugs ?? []).filter((p) => !p.switches.length)].map((p) => {
+            const by = rules.filter((r) => r.enabled && r.targets.some((t) => t.tuyaDeviceId === p.id));
+            const on = p.switches.some((s) => s.value);
+            return <div key={p.id} className={`plug-tile${p.online ? "" : " offline"}${p.switches.length && on && p.online ? " on" : ""}`}>
+              <div className="plug-head">
+                <span className="plug-ico" aria-hidden>{CAT_ICON[p.category] ?? "📟"}</span>
+                <div className="grow"><b>{p.name}</b><div className="muted small">{CAT_LABEL[p.category] ?? p.category}</div></div>
+                <span className={`net-badge ${p.online ? "ok" : "off"}`}><i />{p.online ? "на звʼязку" : "не в мережі"}</span>
+              </div>
+              {p.switches.map((sw) => {
+                const busy = pending.has(p.id + "|" + sw.code);
+                return <button key={sw.code} type="button" className={`plug-switch${sw.value ? " on" : ""}${busy ? " busy" : ""}`} disabled={busy || !p.online}
+                  title={p.online ? (sw.value ? "Вимкнути" : "Увімкнути") : "Пристрій не в мережі — керувати не можна"}
+                  onClick={() => toggle.run({ plug: p, code: sw.code, value: !sw.value })}>
+                  <span className="lbl">{p.switches.length > 1 ? sw.code.replace("switch_", "канал ").replace("switch", "канал") : sw.value ? "Увімкнено" : "Вимкнено"}</span>
+                  <span className="knob-track"><span className="knob" /></span>
+                </button>;
+              })}
+              {!p.switches.length && <div className="muted small">лише стан звʼязку, вимикача немає</div>}
+              {by.length > 0 && <div className="plug-by small">{by.map((r) => <span key={r.id} className={`plug-chip${r.state === "active" ? " active" : ""}`} title={r.state === "active" ? "Сценарій зараз діє" : "Сценарій чекає умов"}>{r.state === "active" ? "● " : ""}{r.name}</span>)}</div>}
+            </div>;
+          })}
+        </div>}
 
       <h4>Сценарії</h4>
       {rules.length === 0 ? <div className="empty">Сценаріїв ще немає.</div>
@@ -117,6 +152,17 @@ export function PlugsCard({ org }: { org: Org }) {
     </>}
   </Card>;
 }
+
+/** Категорії Tuya: https://developer.tuya.com/en/docs/iot/standarddescription */
+const CAT_LABEL: Record<string, string> = {
+  cz: "розетка", pc: "подовжувач", kg: "вимикач", tdq: "реле", dlq: "автомат", wk: "термостат", qn: "обігрівач",
+  znrb: "теплова помпа", kt: "кондиціонер", rs: "бойлер", dj: "лампа", wsdcg: "датчик температури", mcs: "датчик дверей",
+  pir: "датчик руху", ywbj: "датчик диму", sj: "датчик протікання", zndb: "лічильник", qccdz: "зарядна станція", wg2: "шлюз",
+};
+const CAT_ICON: Record<string, string> = {
+  cz: "🔌", pc: "🔌", kg: "💡", tdq: "⚡", dlq: "⚡", wk: "🌡️", qn: "♨️", znrb: "♨️", kt: "❄️", rs: "🚿", dj: "💡",
+  wsdcg: "🌡️", mcs: "🚪", pir: "👁️", ywbj: "🔥", sj: "💧", zndb: "📈", qccdz: "🚗", wg2: "📡",
+};
 
 const KINDS: { t: PowerCondition["t"]; label: string; make: () => PowerCondition }[] = [
   { t: "grid", label: "Мережа", make: () => ({ t: "grid", down: true }) },

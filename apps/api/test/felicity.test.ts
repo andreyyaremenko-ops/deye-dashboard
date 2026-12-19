@@ -34,6 +34,11 @@ describe("Felicity: розбір iot", () => {
     expect(m.pv_w).toBe(0);
   });
 
+  it("заряд від мережі без навантаження: мережа = зарядне з ACin[3][1]", () => {
+    const m = toMetrics(fixture("iot-grid-charge"));
+    expect(m).toMatchObject({ grid_v_l1: 229.9, grid_hz: 50, grid_w: 1052, load_w: 0, bat_w: -1018, bat_a: -18, bat_soc: 94 });
+  });
+
   it("другий iot того самого модуля — від BMS, не від інвертора", () => {
     expect(isInverterIot(fixture("iot-bms"))).toBe(false);
     expect(isInverterIot(fixture("iot"))).toBe(true);

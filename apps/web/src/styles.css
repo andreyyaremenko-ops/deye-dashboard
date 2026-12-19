@@ -482,3 +482,32 @@ html, body { overflow-x: hidden; }
 .scenario-editor label:has(> input[type=radio]), .scenario-editor label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: .3rem; }
 .scenario-editor input[type=radio], .scenario-editor input[type=checkbox] { width: auto; margin: 0; }
 .scenario-editor .choice { display: flex; gap: 1rem; align-items: center; }
+
+/* плашки пристроїв Tuya */
+.plug-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .7rem; margin-bottom: 1rem; }
+.plug-tile { border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); padding: .75rem .8rem; display: grid; gap: .55rem; align-content: start; transition: border-color .2s, background .2s; }
+.plug-tile.on { border-color: rgba(53,196,106,.45); background: linear-gradient(180deg, rgba(53,196,106,.10), var(--panel)); }
+.plug-tile.offline { opacity: .6; }
+.plug-head { display: flex; gap: .55rem; align-items: flex-start; }
+.plug-head b { display: block; line-height: 1.25; }
+.plug-head .grow { min-width: 0; }
+.net-badge { flex: none; }
+.plug-ico { font-size: 1.35rem; line-height: 1; margin-top: .1rem; }
+.net-badge { display: inline-flex; align-items: center; gap: .3rem; font-size: .72rem; white-space: nowrap; padding: .12rem .45rem; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); }
+.net-badge i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); }
+.net-badge.ok { color: var(--ok); border-color: rgba(53,196,106,.35); } .net-badge.ok i { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.net-badge.off i { background: var(--danger); }
+.plug-switch { display: flex; align-items: center; justify-content: space-between; gap: .6rem; width: 100%; padding: .5rem .65rem; border-radius: 10px;
+  border: 1px solid var(--line-2); background: var(--panel-2); color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
+.plug-switch:hover:not(:disabled) { border-color: var(--accent-2); }
+.plug-switch.on { background: rgba(53,196,106,.18); border-color: rgba(53,196,106,.55); color: var(--fg); }
+.plug-switch:disabled { cursor: not-allowed; }
+.plug-switch .knob-track { position: relative; width: 2.6rem; height: 1.45rem; border-radius: 999px; background: rgba(255,255,255,.14); flex: none; transition: background .2s; }
+.plug-switch .knob { position: absolute; top: .15rem; left: .15rem; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: #cfd6e2; transition: transform .2s, background .2s; }
+.plug-switch.on .knob-track { background: var(--ok); }
+.plug-switch.on .knob { transform: translateX(1.15rem); background: #fff; }
+.plug-switch.busy .knob { animation: knob-pulse .8s ease-in-out infinite; }
+@keyframes knob-pulse { 50% { opacity: .35; } }
+.plug-by { display: flex; flex-wrap: wrap; gap: .3rem; }
+.plug-chip { padding: .08rem .45rem; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
+.plug-chip.active { color: var(--amber); border-color: rgba(245,184,61,.4); }
