@@ -7,6 +7,7 @@ import {
   pgTable, pgEnum, text, uuid, jsonb, timestamp, boolean, integer, bigint,
   doublePrecision, customType, primaryKey, index, uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { AssistantInput } from "@deye/shared/assistant";
 import type { PlanLimits, PowerCondition, PowerTarget, ScreenConfig } from "@deye/shared";
 import type { RegisterField, RegisterMap } from "@deye/register-maps";
 
@@ -254,6 +255,33 @@ export const enrollTokens = pgTable("enroll_tokens", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Ключ AI-провайдера організації (голосовий асистент). Зберігаємо як є, як і ключ NVR: ним ходить сервер. */
+export const aiKeys = pgTable("ai_keys", {
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  key: text("key").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.orgId, t.provider] })]);
+
+/** Голосовий асистент закладу: промпт, тули, голос (AssistantInput у @deye/shared/assistant). */
+export const assistants = pgTable("assistants", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  config: jsonb("config").$type<AssistantInput>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("assistants_org_idx").on(t.orgId)]);
+
+/** Розмови: лише час і чим закінчились (ліміт хвилин на день, діагностика). Тексту розмов не зберігаємо. */
+export const assistantSessions = pgTable("assistant_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  assistantId: uuid("assistant_id").notNull().references(() => assistants.id, { onDelete: "cascade" }),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  seconds: integer("seconds").notNull().default(0),
+  reason: text("reason"),
+  error: text("error"),
+}, (t) => [index("assistant_sessions_idx").on(t.assistantId, t.startedAt)]);
+
 /**
  * Сценарій розеток: усі умови (мережа, заряд, сонце, споживання, час, тривога) виконуються довше за
  * delayS -> розетки targets вмикаються (turnOn) чи вимикаються; умови минули -> зворотна дія (revert).
@@ -423,6 +451,6 @@ export const aiUsage = pgTable("ai_usage", {
 export const schema = {
   user, session, account, verification, plans, organizations, memberships, invites, inverterModels, devices,
   telemetryRaw, telemetry, deviceState, deviceCounters, backgrounds, transcodeJobs, screens, firmware, loggerFrames, payments,
-  menuStyles, menus, menuSections, menuItems, dishImages, aiJobs, aiUsage, radioStations, nvrServers, tuyaAccounts, powerScenarios, enrollTokens, liveStreams, telegramLinks, telegramCodes,
+  menuStyles, menus, menuSections, menuItems, dishImages, aiJobs, aiUsage, radioStations, nvrServers, tuyaAccounts, powerScenarios, enrollTokens, aiKeys, assistants, assistantSessions, liveStreams, telegramLinks, telegramCodes,
 };
 export { sql };

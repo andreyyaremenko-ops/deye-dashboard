@@ -26,6 +26,9 @@ export const api = {
   del: <T>(u: string) => req<T>("DELETE", u),
 };
 
+import type { AiProvider, AssistantHttpTool, AssistantInput } from "@deye/shared/assistant";
+export type AssistantRow = Omit<AssistantInput, "tools"> & { id: string; tools: (AssistantHttpTool & { hasAuth?: boolean })[]; usedTodayS?: number; lastAt?: string | null; lastError?: string | null };
+export interface AiKey { provider: AiProvider; hint: string | null; updatedAt: string | null }
 export interface Me { user: { id: string; email: string; name: string; isSuperadmin: boolean }; orgs: OrgSummary[] }
 export interface OrgSummary { id: string; name: string; planId: string; role: OrgRole }
 export interface Org { id: string; name: string; planId: string; role: OrgRole; plan: { id: string; name: string; limits: PlanLimits } }

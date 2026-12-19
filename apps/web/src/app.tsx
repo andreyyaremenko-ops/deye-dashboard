@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Redirect, Route, Switch, useLocation, useParams } from "wouter";
 import { api, ApiError, type Me, type Org } from "./api.ts";
 import { Layout } from "./components/Layout.tsx";
@@ -15,10 +15,13 @@ import { Members, Settings } from "./pages/Members.tsx";
 import { Landing } from "./pages/Landing.tsx";
 import { Admin } from "./pages/Admin.tsx";
 import { Talk } from "./pages/Talk.tsx";
+import { Assistants } from "./pages/Assistants.tsx";
 import { flushPending, pageView } from "./analytics.ts";
 import { isPublicPath, titleFor } from "./seo.ts";
 import { CONTENT, langOfPath } from "./landing/content.ts";
 
+// сторінка гостя асистента тягне клієнт LiveKit (~0.5 МБ) — лише тим, хто відсканував QR
+const VoiceTalk = lazy(() => import("./pages/VoiceTalk.tsx"));
 const LAST_ORG = "deye.lastOrg";
 
 export function App() {
@@ -42,6 +45,8 @@ export function App() {
   // розмова з аватаром: гість із QR на телевізорі, без логіну
   const talk = /^\/a\/([A-Za-z0-9_-]{8,40})\/?$/.exec(loc);
   if (talk) return <Talk ticket={talk[1]!} />;
+  const voice = /^\/t\/([A-Za-z0-9_-]{8,40})\/?$/.exec(loc);
+  if (voice) return <Suspense fallback={<div className="talk" />}><VoiceTalk ticket={voice[1]!} /></Suspense>;
   // лендінг не чекає /api/me: пререндерена розмітка гідрується одразу, кнопка «Кабінет» зʼявиться після відповіді
   if (isPublicPath(loc)) return <Landing me={me ?? null} lang={langOfPath(loc)} />;
   if (me === undefined) return <div className="auth"><p className="muted">Завантаження…</p></div>;
@@ -80,6 +85,7 @@ function OrgArea({ me, orgId }: { me: Me; orgId: string }) {
       <Route path="/o/:orgId/menus/:menuId">{(p) => <MenuEditor org={org} menuId={p.menuId!} />}</Route>
       <Route path="/o/:orgId/live"><LiveList org={org} /></Route>
       <Route path="/o/:orgId/live/:streamId">{(p) => <Broadcaster org={org} streamId={p.streamId!} />}</Route>
+      <Route path="/o/:orgId/assistants"><Assistants org={org} /></Route>
       <Route path="/o/:orgId/members"><Members org={org} meId={me.user.id} /></Route>
       <Route path="/o/:orgId/settings"><Settings org={org} onPlanChange={() => void api.get<Org>(`/api/orgs/${orgId}`).then(setOrg)} /></Route>
       <Route><Redirect to={`/o/${orgId}/devices`} /></Route>

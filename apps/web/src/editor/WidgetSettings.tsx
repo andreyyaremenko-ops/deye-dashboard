@@ -3,17 +3,18 @@ import type { ReactNode } from "react";
 import { MENU_FONTS, MENU_FONT_SIZE, MENU_LOOKS, NEON_SIGN_FLICKER, NEON_SURFACES, menuStyle, neonSignStyle } from "@deye/shared/menu";
 import { VIZ_MODES, VIZ_SENS, VIZ_THEMES } from "@deye/shared/spectrum";
 import { OUTAGE_GROUPS, OUTAGE_REGIONS } from "@deye/shared/outages";
-import type { Device, LiveStream, MenuSummary, NvrCamera } from "../api.ts";
+import { ASSISTANT_PALETTES } from "@deye/shared/assistant";
+import type { AssistantRow, Device, LiveStream, MenuSummary, NvrCamera } from "../api.ts";
 import { Field } from "../components/ui.tsx";
 import { kindOf, type Widget } from "./widgetTypes.ts";
 
 type Theme = "dark" | "light";
 type Props = Record<string, unknown>;
-interface Ctx { p: Props; set: (patch: Props) => void; theme: Theme; menus: MenuSummary[]; cameras: NvrCamera[]; streams: LiveStream[] }
+interface Ctx { p: Props; set: (patch: Props) => void; theme: Theme; menus: MenuSummary[]; cameras: NvrCamera[]; streams: LiveStream[]; assistants: AssistantRow[] }
 
-export function WidgetSettings({ widget, devices, menus = [], cameras = [], streams = [], theme, onChange }: { widget: Widget; devices: Device[]; menus?: MenuSummary[]; cameras?: NvrCamera[]; streams?: LiveStream[]; theme: Theme; onChange: (w: Widget) => void }) {
+export function WidgetSettings({ widget, devices, menus = [], cameras = [], streams = [], assistants = [], theme, onChange }: { widget: Widget; devices: Device[]; menus?: MenuSummary[]; cameras?: NvrCamera[]; streams?: LiveStream[]; assistants?: AssistantRow[]; theme: Theme; onChange: (w: Widget) => void }) {
   const p = widget.props ?? {};
-  const ctx: Ctx = { p, set: (patch) => onChange({ ...widget, props: { ...p, ...patch } }), theme, menus, cameras, streams };
+  const ctx: Ctx = { p, set: (patch) => onChange({ ...widget, props: { ...p, ...patch } }), theme, menus, cameras, streams, assistants };
   const pos = (k: "x" | "y" | "w" | "h") => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...widget, [k]: +e.currentTarget.value });
   return <>
     {(kindOf(widget.type)?.needsDevice || (kindOf(widget.type)?.optionalDevice && devices.length > 0)) && <Field label="Пристрій">
@@ -124,6 +125,25 @@ const SETTINGS: Partial<Record<Widget["type"], (ctx: Ctx) => ReactNode>> = {
     <Text ctx={ctx} k="caption" label="Підпис" />
     {Card(ctx)}
   </>,
+  assistant: (ctx) => {
+    const cur = String(ctx.p.assistantId ?? "");
+    return <>
+      <Field label="Асистент">{ctx.assistants.length === 0 && !cur
+        ? <p className="muted small">Ще немає асистентів — створіть у розділі «Асистент».</p>
+        : <select value={cur} onChange={(e) => { const a = ctx.assistants.find((x) => x.id === e.currentTarget.value); ctx.set({ assistantId: a?.id ?? "", name: a?.name ?? "" }); }}>
+          <option value="">— виберіть —</option>
+          {ctx.assistants.map((a) => <option key={a.id} value={a.id}>{a.name}{a.enabled ? "" : " · вимкнений"}</option>)}
+          {cur && !ctx.assistants.some((a) => a.id === cur) && <option value={cur}>{String(ctx.p.name ?? "") || "інший асистент"}</option>}
+        </select>}</Field>
+      <Text ctx={ctx} k="caption" label="Підпис під QR" placeholder="Скануйте й говоріть" />
+      <div className="row small">
+        <Select ctx={ctx} k="palette" label="Кольори анімації" fallback="aurora" options={ASSISTANT_PALETTES.map((x) => [x.id, x.label] as [string, string])} />
+        <Toggle ctx={ctx} k="subtitles" label="Текст відповіді" on="показувати" off="ні" />
+        {Card(ctx)}
+      </div>
+      <Hint>Гість сканує QR телефоном, дозволяє мікрофон і розмовляє; на екрані рухається анімація. Промпт, ключі, тули й звідки звучить голос — у розділі «Асистент». Слова гостя на екрані не показуються.</Hint>
+    </>;
+  },
   avatar: (ctx) => <>
     <div className="row small"><Text ctx={ctx} k="name" label="Імʼя аватара" placeholder="Соня" />{Card(ctx)}</div>
     <Text ctx={ctx} k="caption" label="Підпис під QR" placeholder="Відскануйте й поговоріть зі мною" />

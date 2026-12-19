@@ -5,7 +5,7 @@ import { forbidden } from "../lib/errors.ts";
 import { mediamtxAuth } from "../live/service.ts";
 import type { Deps } from "./common.ts";
 
-const isPrivate = (ip: string) => /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|::ffff:(127\.|10\.|192\.168\.|172\.))/.test(ip);
+export const isPrivate = (ip: string) => /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|::ffff:(127\.|10\.|192\.168\.|172\.))/.test(ip);
 
 /** mosquitto-go-auth: auth/superuser/acl брокера; MediaMTX: хто може публікувати й дивитись трансляції. Лише з docker-мережі. */
 export async function internalRoutes(app: FastifyInstance, deps: Deps) {

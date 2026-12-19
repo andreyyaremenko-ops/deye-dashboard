@@ -18,6 +18,7 @@ import { FeedHub, webhookSecret, webhookUrlFor } from "./feeds/hub.ts";
 import { mediamtxStatus } from "./live/status.ts";
 import { httpTelegramClient, type TelegramBot } from "./telegram/client.ts";
 import { sha256 } from "./lib/crypto.ts";
+import { livekitOps } from "./assistant/livekit.ts";
 import { parseAgentTokens } from "./routes/avatar.ts";
 
 const store = new RedisStateStore(config.REDIS_URL);
@@ -49,6 +50,11 @@ const app = await buildApp({
   liveInternalPass: config.LIVE_INTERNAL_PASS,
   liveOnline: config.LIVE_INTERNAL_PASS ? mediamtxStatus(config.LIVE_MTX_API, config.LIVE_INTERNAL_PASS) : undefined,
   telegram,
+  assistant: config.LIVEKIT_API_KEY && config.LIVEKIT_API_SECRET ? {
+    internalSecret: config.LIVEKIT_API_SECRET,
+    livekit: livekitOps({ key: config.LIVEKIT_API_KEY, secret: config.LIVEKIT_API_SECRET, internalUrl: config.LIVEKIT_INTERNAL_URL,
+      publicUrl: config.LIVEKIT_PUBLIC_URL || `${config.PUBLIC_URL.replace(/\/$/, "").replace(/^http/, "ws")}/livekit` }),
+  } : null,
   avatarAgents: parseAgentTokens(config.AVATAR_AGENT_TOKENS),
   mediaRoot: config.MEDIA_ROOT,
   felicity: config.FELICITY_PORT ? { host: config.FELICITY_PUBLIC_HOST || new URL(config.PUBLIC_URL).hostname, port: config.FELICITY_PORT } : null,

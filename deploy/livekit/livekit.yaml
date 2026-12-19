@@ -1,0 +1,16 @@
+# Голосовий асистент. Сигналінг (7880) — лише через Caddy (/livekit), назовні — медіапорти 7882/udp і 7881/tcp.
+# Ключі — LIVEKIT_KEYS, публічний IP — --node-ip (docker-compose.yml).
+port: 7880
+rtc:
+  udp_port: 7882
+  tcp_port: 7881
+  use_external_ip: false
+room:
+  auto_create: true
+  enabled_codecs:
+    - mime: audio/opus
+    - mime: audio/red
+  max_participants: 12
+logging:
+  level: info
+  pion_level: error

@@ -7,6 +7,10 @@ const schema = z.object({
   MQTT_INTERNAL_USER: z.string().default("api"),
   MQTT_INTERNAL_PASS: z.string().default(""),
   LIVE_INTERNAL_PASS: z.string().default(""),
+  LIVEKIT_API_KEY: z.string().default(""),          // голосовий асистент: пара ключів сервера LiveKit; порожньо — вимкнено
+  LIVEKIT_API_SECRET: z.string().default(""),
+  LIVEKIT_INTERNAL_URL: z.string().default("http://livekit:7880"),
+  LIVEKIT_PUBLIC_URL: z.string().optional(),        // куди йдуть телефон і ТБ; порожньо — PUBLIC_URL/livekit
   LIVE_MTX_API: z.string().default("http://mediamtx:9997"),   // API MediaMTX у docker-мережі: статус трансляцій
   TELEGRAM_BOT_TOKEN: z.string().optional(),               // бот закладів (@BotFather); вебхук — PUBLIC_URL/api/telegram/webhook     // ffmpeg усередині MediaMTX (deploy/mediamtx): порожньо — внутрішній вхід вимкнено
   API_PORT: z.coerce.number().default(3000),

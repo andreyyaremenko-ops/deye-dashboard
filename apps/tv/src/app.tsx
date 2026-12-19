@@ -304,7 +304,7 @@ export function App() {
     <div class="scene" key={scene.id}>
       {scene.widgets.map((w) => (
         <div key={w.id} class="slot" style={{ left: `${w.x}%`, top: `${w.y}%`, width: `${w.w}%`, height: `${w.h}%` }}>
-          <Widget type={w.type} state={w.deviceId ? live.states.get(w.deviceId) : undefined} props={w.type === "text" || w.type === "menu" ? { ...w.props, theme: scene.theme } : w.props} token={token} deviceId={w.deviceId}
+          <Widget type={w.type} volume={alertVolume} state={w.deviceId ? live.states.get(w.deviceId) : undefined} props={w.type === "text" || w.type === "menu" ? { ...w.props, theme: scene.theme } : w.props} token={token} deviceId={w.deviceId}
             device={screen.devices?.find((d) => d.id === w.deviceId)} socHistory={w.deviceId ? live.socHistory.get(w.deviceId) : undefined}
             feeds={live.feeds} menus={screen.menus} hasLocation={!!screen.location} outageSince={w.deviceId ? live.outageSince.get(w.deviceId) : undefined} radioUrl={radioUrl} />
         </div>

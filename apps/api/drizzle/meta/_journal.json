@@ -190,6 +190,13 @@
       "when": 1797685132199,
       "tag": "0026_enroll_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797703093433,
+      "tag": "0027_assistants",
+      "breakpoints": true
     }
   ]
 }

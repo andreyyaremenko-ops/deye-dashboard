@@ -107,6 +107,32 @@ services:
     deploy: { resources: { limits: { memory: 512M } } }
     networks: [app]
 
+  # голосовий асистент: LiveKit (WebRTC телефон <-> агент <-> ТБ) і агент, що говорить із моделлю. Ключі моделей —
+  # у кабінеті; агент бере їх в API на час розмови.
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml --node-ip ${LIVE_PUBLIC_IP:?}
+    ports: ["7882:7882/udp", "7881:7881/tcp"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?}: ${LIVEKIT_API_SECRET:?}"
+    volumes: [./livekit/livekit.yaml:/etc/livekit.yaml:ro]
+    deploy: { resources: { limits: { memory: 512M } } }
+    networks: [app]
+
+  assistant:
+    build: { context: .., dockerfile: apps/assistant/Dockerfile }
+    restart: unless-stopped
+    environment:
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?}
+      API_INTERNAL_URL: http://api:3000
+      NODE_ENV: production
+    depends_on: [api, livekit]
+    deploy: { resources: { limits: { memory: 1536M } } }
+    networks: [app]
+
   # статика: docker compose run --rm static
   static:
     build:

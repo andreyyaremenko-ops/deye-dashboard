@@ -525,3 +525,16 @@ html, body { overflow-x: hidden; }
 .land-note { margin-top: 1.2rem; max-width: 60rem; }
 .plug-meter { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
 .plug-meter b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+
+/* голосовий асистент: кабінет і сторінка гостя */
+.as-builtins { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .5rem .9rem; margin: .4rem 0 .8rem; }
+.as-builtins label { display: flex; gap: .55rem; align-items: baseline; cursor: pointer; }
+.as-tool { border: 1px solid var(--line-2); border-radius: 12px; padding: .9rem; margin: .7rem 0; }
+.vt-start { border: 0; border-radius: 999px; padding: 18px 34px; font-size: 18px; font-weight: 700; color: #fff; background: linear-gradient(120deg, #22b8a0, #2a6fdb 60%, #8a4be0); }
+.vt-start:disabled { opacity: .6; }
+.vt-dot { width: 64px; height: 64px; border-radius: 50%; margin: 18px; background: radial-gradient(circle at 35% 30%, #7ff0da, #2a6fdb 60%, #7a3fd0); transition: transform .12s linear; }
+.vt-dot.speaking { animation: vt-talk .7s ease-in-out infinite alternate; }
+@keyframes vt-talk { to { box-shadow: 0 0 0 16px rgba(122,63,208,.25); } }
+.vt-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.vt-btn { border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; border-radius: 999px; padding: 13px 20px; font-size: 15px; }
+.vt-end { background: #c8383d; border-color: transparent; }

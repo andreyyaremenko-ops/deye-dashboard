@@ -1,0 +1,18 @@
+{
+  "name": "@deye/assistant",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --experimental-strip-types src/agent.ts start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@deye/shared": "workspace:*",
+    "@livekit/agents": "1.12.1",
+    "@livekit/agents-plugin-openai": "1.12.1",
+    "@livekit/agents-plugin-xai": "1.12.1",
+    "@livekit/rtc-node": "1.2.4",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": { "@types/node": "^24.0.0", "typescript": "^5.9.0" }
+}

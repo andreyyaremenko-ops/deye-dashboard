@@ -103,6 +103,10 @@ https://{$DOMAIN} {
         }
     }
     import live_hls
+    # голосовий асистент: сигналінг LiveKit (медіа йде повз Caddy, 7882/udp і 7881/tcp)
+    handle_path /livekit/* {
+        reverse_proxy livekit:7880
+    }
     # сторінки для віджета «Вебсторінка», що є лише по http: проксі під /ext/<назва>/ (handle_path + reverse_proxy).
     # Конкретні адреси — на сервері в caddy-extra/ext/*.caddy (поза git); порожньо — нічого не проксіюється.
     import /etc/caddy/extra/ext/*.caddy

@@ -31,6 +31,7 @@ import { NeonSign } from "./neon.tsx";
 import { WebWidget } from "./web.tsx";
 import { LiveWidget } from "./live.tsx";
 import { AvatarWidget } from "./avatar.tsx";
+import { AssistantWidget } from "./assistant.tsx";
 import { ChalkFrame } from "./chalk.tsx";
 import { AlertWidget, EcoWidget, OutageWidget, WeatherWidget } from "./feeds.tsx";
 import type { Feeds, PublicMenu } from "./types.ts";
@@ -39,10 +40,12 @@ interface Props { type: string; state: DeviceState | undefined; props: Record<st
   device?: { batteryKwh: number | null; minSoc: number; pvKwp?: number | null }; socHistory?: [number, number][];
   feeds?: Feeds; hasLocation?: boolean; outageSince?: number | null; menus?: Record<string, PublicMenu>;
   /** адреса станції, що грає на екрані — для підпису у віджеті спектра */
-  radioUrl?: string | null }
+  radioUrl?: string | null;
+  /** гучність сповіщень екрана: нею ж говорить асистент */
+  volume?: number }
 
-const NO_DEVICE = new Set(["clock", "text", "menu", "qr", "alert", "weather", "camera", "spectrum", "outage_schedule", "neon_sign", "web", "live", "avatar"]);
-export function Widget({ type, state, props, token, deviceId, device, socHistory, feeds, hasLocation, outageSince, menus, radioUrl }: Props) {
+const NO_DEVICE = new Set(["clock", "text", "menu", "qr", "alert", "weather", "camera", "spectrum", "outage_schedule", "neon_sign", "web", "live", "avatar", "assistant"]);
+export function Widget({ type, state, props, token, deviceId, device, socHistory, feeds, hasLocation, outageSince, menus, radioUrl, volume }: Props) {
   const m = state?.metrics;
   // «дані застарілі» стосується лише віджетів інвертора: меню/годинник/QR/тривога/погода не тьмяніють
   const stale = NO_DEVICE.has(type) ? false : !state || state.stale;
@@ -141,6 +144,8 @@ export function Widget({ type, state, props, token, deviceId, device, socHistory
       return <LiveWidget cls={cls} props={props} />;
     case "avatar":
       return <AvatarWidget cls={cls} token={token ?? ""} props={props} />;
+    case "assistant":
+      return <AssistantWidget cls={cls} token={token ?? ""} props={props} volume={volume} />;
     case "camera":
       return <CameraWidget cls={cls} token={token ?? ""} props={props} />;
     case "spectrum":

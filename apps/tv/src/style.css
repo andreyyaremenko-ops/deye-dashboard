@@ -564,3 +564,19 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; co
 .tv-menu-btns button.on { border-color: #ffb020; background: rgba(255, 176, 32, .18); }
 .tv-menu-btns button.danger.on { border-color: #ff6b6b; background: rgba(255, 80, 80, .2); color: #fff; }
 .tv-menu-k { margin-top: 1.4vw; font-size: .95vw; opacity: .55; }
+
+/* голосовий асистент: анімація, під нею (або збоку) QR чи слова агента */
+.w-assistant { align-items: center; justify-content: center; text-align: center; overflow: hidden; height: 100%; gap: .6vw; }
+.as-orb { flex: 1 1 40%; min-height: 0; width: 100%; position: relative; }
+.as-orb canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
+.as-side { flex: none; width: 100%; max-height: 62%; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+.as-name { font-size: 1.7vw; font-weight: 700; margin-bottom: .5vw; }
+.as-qr { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.as-qr .qr-box { width: 11vw; height: 11vw; max-height: none; flex: none; }
+.as-qr .qr-cap { margin-top: .6vw; }
+.as-status { font-size: 1.4vw; opacity: .8; }
+.as-text { font-size: 1.6vw; line-height: 1.35; font-weight: 500; }
+.w-assistant.as-wide { flex-direction: row; }
+.as-wide .as-orb { flex: 1 1 50%; height: 100%; }
+.as-wide .as-side { flex: 1 1 50%; max-height: 100%; }
+.as-wide .as-qr .qr-box { width: 14vw; height: 14vw; }

@@ -40,6 +40,7 @@ export const WIDGET_KINDS: WidgetKind[] = [
   { t: "alert", group: "info", label: "Тривога", needsDevice: false, w: 22, h: 16, needsLocation: true, props: { overlay: true } },
   { t: "qr", group: "venue", label: "QR-код", needsDevice: false, w: 14, h: 30, props: { mode: "url", url: "https://instagram.com/", caption: "Ми в Instagram", card: true } },
   { t: "qr", group: "venue", label: "Wi-Fi для гостей", needsDevice: false, w: 14, h: 32, key: "wifi", props: { mode: "wifi", ssid: "", password: "", auth: "WPA", caption: "Wi-Fi для гостей", card: true, showPassword: true } },
+  { t: "assistant", group: "venue", label: "Голосовий асистент (AI)", needsDevice: false, w: 26, h: 70, props: { assistantId: "", name: "", caption: "Скануйте й говоріть", palette: "aurora", subtitles: true, card: true } },
   { t: "avatar", group: "venue", label: "Розмовний аватар (AI)", needsDevice: false, w: 22, h: 62, props: { name: "", caption: "Відскануйте й поговоріть зі мною", card: true } },
   { t: "camera", group: "media", label: "Камери", needsDevice: false, w: 44, h: 34, props: { cameras: [], rotateS: 20, fit: "cover", quality: "sub", card: true } },
   { t: "spectrum", group: "media", label: "Візуалізація звуку", needsDevice: false, w: 34, h: 26, props: { mode: "bars", theme: "ember", sensitivity: 0.8, showName: true, card: true } },
