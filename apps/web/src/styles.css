@@ -511,3 +511,7 @@ html, body { overflow-x: hidden; }
 .plug-by { display: flex; flex-wrap: wrap; gap: .3rem; }
 .plug-chip { padding: .08rem .45rem; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
 .plug-chip.active { color: var(--amber); border-color: rgba(245,184,61,.4); }
+
+.cmd-box { display: grid; grid-template-columns: 1fr auto; gap: .4rem .6rem; align-items: center; padding: .6rem .75rem; border: 1px solid var(--line-2); border-radius: var(--radius-s); background: var(--input); }
+.cmd-box code { font-size: .85rem; }
+.cmd-box .muted { grid-column: 1 / -1; }

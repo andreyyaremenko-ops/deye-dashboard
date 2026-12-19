@@ -29,6 +29,7 @@ export function Devices({ org }: { org: Org }) {
       </form>
       <p className="muted small">Тариф {org.plan.name}: до {limit} логер(ів).{full ? " Ліміт вичерпано — більше логерів у тарифі Pro." : ""}</p>
       <ErrorBox err={claim.err} />
+      {org.role !== "staff" && <FelicitySetup org={org} disabled={full} onDone={load} />}
       <details className="hint"><summary>Без плати: підключити Solarman-стік напряму</summary>
         <ol className="small">
           <li>У браузері відкрийте <code>http://&lt;IP стіка&gt;/config_hide.html</code> (логін і пароль зазвичай admin / admin).</li>
@@ -64,4 +65,37 @@ export function Devices({ org }: { org: Org }) {
       })}</div>}
     </Card>
   </>;
+}
+
+/** Логер Felicity (Wi-Fi модуль IOTH2407): одноразова команда PowerShell, що знаходить модуль у мережі закладу і перемикає на нас. */
+function FelicitySetup({ org, disabled, onDone }: { org: Org; disabled: boolean; onDone: () => Promise<void> }) {
+  const [r, setR] = useState<{ command: string; expiresAt: string; server: string } | null>(null);
+  const [copied, setCopied] = useState("");
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!r) return;
+    const t = setInterval(() => { setNow(Date.now()); void onDone(); }, 5000);
+    return () => clearInterval(t);
+  }, [r]);
+  const get = useAction(async () => { setR(await api.post(`/api/orgs/${org.id}/felicity/setup`)); setNow(Date.now()); });
+  const copy = (what: string, v: string) => { void navigator.clipboard?.writeText(v).then(() => { setCopied(what); setTimeout(() => setCopied(""), 1500); }); };
+  const left = r ? Math.max(0, Math.round((Date.parse(r.expiresAt) - now) / 60_000)) : 0;
+  const restore = `irm ${location.origin}/api/public/felicity/restore | iex`;
+
+  return <details className="hint"><summary>Логер Felicity (Wi-Fi модуль): підключити однією командою</summary>
+    <ol className="small">
+      <li>На компʼютері з Windows у <b>тій самій Wi-Fi мережі</b>, що й інвертор, відкрийте PowerShell (Пуск → «PowerShell»).</li>
+      <li>Вставте команду нижче і натисніть Enter. Скрипт сам знайде модуль, привʼяже його до закладу і змінить адресу сервера.</li>
+      <li>Коли скрипт попросить, знеструмте модуль (або інвертор) на 10 секунд. Інвертор зʼявиться в списку нижче за хвилину.</li>
+    </ol>
+    {!r || left === 0
+      ? <Btn kind="primary" onClick={() => get.run(undefined)} disabled={get.busy || disabled}>{r ? "Отримати нову команду" : "Отримати команду"}</Btn>
+      : <div className="cmd-box">
+        <code className="wrap">{r.command}</code>
+        <Btn kind="ghost" onClick={() => copy("cmd", r.command)}>{copied === "cmd" ? "Скопійовано" : "Копіювати"}</Btn>
+        <div className="muted small">Команда діє ще {left} хв і лише для вашого закладу — не пересилайте її стороннім. Модуль слатиме дані на {r.server}, застосунок FSolar працюватиме далі.</div>
+      </div>}
+    <ErrorBox err={get.err} />
+    <p className="muted small">Повернути модуль на сервер Felicity: <code className="wrap">{restore}</code> <Btn kind="ghost" onClick={() => copy("restore", restore)}>{copied === "restore" ? "Скопійовано" : "Копіювати"}</Btn></p>
+  </details>;
 }

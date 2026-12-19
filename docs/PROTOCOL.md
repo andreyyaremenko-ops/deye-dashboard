@@ -263,6 +263,14 @@ traceCMD::set srv <IP-сервера> 18883      -> set srv OK:<IP>,18883
 Порт 53970 приймає команди без пароля від будь-кого в тій самій мережі. Там же є локальне читання
 стану: `wifilocalMonitor:get dev real infor` (той самий JSON, що й `iot`).
 
+**Скрипт для клієнта** (кабінет → «Пристрої → Логер Felicity»): адмін отримує одноразову команду
+`irm https://<домен>/api/public/felicity/setup/<токен> | iex` (30 хв, до 10 модулів, у БД — лише sha256).
+PowerShell 5.1+ сканує /24 своїх приватних адрес на 53970, читає `get srv` і `wifiSN` з локального JSON,
+питає згоди, спершу `POST /api/public/felicity/enroll` (Bearer токен, `{wifiSN}` — перевіряє ліміт тарифу і чужі
+модулі, створює пристрій уже з організацією), лише потім `set srv <FELICITY_PUBLIC_HOST> <FELICITY_PORT>`,
+просить знеструмити модуль і чекає на `GET /api/public/felicity/enroll/<id>?since=` (connected). Повернення на
+хмару Felicity — `irm https://<домен>/api/public/felicity/restore | iex` без токена.
+
 **Сесія.** CONNECT: clientId = серійник модуля, логін/пароль однакові для всіх модулів (сервер їх не
 перевіряє). Модуль підписується на `ota/ set/ date/ read/ wfDebug/ setSN/` + `<SN>` і публікує:
 `iot` (телеметрія; другий `iot` — від BMS, з `BattList`, без `ACout`), `devBasic` (Type 80/SubType,

@@ -51,6 +51,7 @@ const app = await buildApp({
   telegram,
   avatarAgents: parseAgentTokens(config.AVATAR_AGENT_TOKENS),
   mediaRoot: config.MEDIA_ROOT,
+  felicity: config.FELICITY_PORT ? { host: config.FELICITY_PUBLIC_HOST || new URL(config.PUBLIC_URL).hostname, port: config.FELICITY_PORT } : null,
   mono: config.MONO_TOKEN ? createMonoClient(config.MONO_TOKEN, config.MONO_API) : null,
   imageProviders: [config.XAI_API_KEY && "xai", config.OPENAI_API_KEY && "openai"].filter((x): x is string => !!x),
   logger: {

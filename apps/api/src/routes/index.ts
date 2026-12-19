@@ -20,10 +20,11 @@ import { telegramRoutes } from "./telegram.ts";
 import { publicRoutes } from "./public.ts";
 import { avatarRoutes } from "./avatar.ts";
 import { notifyRoutes } from "./notify.ts";
+import { felicityRoutes } from "./felicity.ts";
 import { internalRoutes } from "./internal.ts";
 
 export async function registerRoutes(app: FastifyInstance, deps: AppDeps) {
-  for (const plugin of [orgRoutes, deviceRoutes, historyRoutes, billingRoutes, screenRoutes, backgroundRoutes, menuRoutes, radioRoutes, nvrRoutes, powerRoutes, liveRoutes, telegramRoutes, publicRoutes, avatarRoutes, notifyRoutes]) {
+  for (const plugin of [orgRoutes, deviceRoutes, historyRoutes, billingRoutes, screenRoutes, backgroundRoutes, menuRoutes, radioRoutes, nvrRoutes, powerRoutes, liveRoutes, telegramRoutes, publicRoutes, avatarRoutes, notifyRoutes, felicityRoutes]) {
     await app.register(async (a) => plugin(a, deps));
   }
   await app.register(async (a) => adminRoutes(a, deps));       // preHandler: superadmin

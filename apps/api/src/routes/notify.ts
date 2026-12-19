@@ -29,7 +29,7 @@ import { badRequest, notFound, unauthorized } from "../lib/errors.ts";
 import { member, orgScreenParams, type Deps } from "./common.ts";
 
 /** Для журналу запитів: ключ у шляху замінюється маскою. */
-export const redactNotifyUrl = (url: string) => url.replace(/(\/api\/hooks\/notify\/)[^/?]+/, "$1***");
+export const redactNotifyUrl = (url: string) => url.replace(/(\/api\/(?:hooks\/notify|public\/felicity\/setup)\/)[^/?]+/, "$1***");
 
 /** 10 МБ — кілька хвилин навіть у WAV 16 кГц. */
 export const NOTIFY_MAX_AUDIO_BYTES = 10 * 1024 * 1024;

@@ -79,6 +79,7 @@ services:
     env_file: .env
     environment:
       PUBLIC_URL: https://${DOMAIN}
+      FELICITY_PUBLIC_HOST: ${FELICITY_PUBLIC_HOST:-${LIVE_PUBLIC_IP:-}}   # скрипт «Підключити Felicity» прописує в модуль IP сервера
       DATABASE_URL: postgres://deye:${POSTGRES_PASSWORD}@postgres:5432/deye
       REDIS_URL: redis://redis:6379
       MQTT_URL: mqtt://mosquitto:1883

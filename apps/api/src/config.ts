@@ -17,6 +17,7 @@ const schema = z.object({
   UDPJSON_TOKENS: z.string().default(""),          // партнери, що ретранслюють метрики по UDP: "імʼя=токен,імʼя2=токен2"
   FELICITY_PORT: z.coerce.number().default(18883),  // модулі Felicity IOTH2407: MQTT поверх TLS; 0 — вимкнено
   FELICITY_UPSTREAM: z.string().default("mq.felicitysolar.com:8883"), // хмара Felicity для FSolar; "off" — без ретрансляції
+  FELICITY_PUBLIC_HOST: z.string().optional(),      // адреса, яку скрипт прописує в модуль (IP сервера); порожньо — домен PUBLIC_URL
   FELICITY_TLS_CERT: z.string().optional(),         // PEM; без них — самопідписаний при старті (openssl)
   FELICITY_TLS_KEY: z.string().optional(),
   MONO_TOKEN: z.string().optional(),                       // токен monobank acquiring (тестовий з api.monobank.ua або бойовий)

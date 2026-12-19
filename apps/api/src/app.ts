@@ -30,6 +30,8 @@ export interface AppDeps {
   /** як часто бот перевіряє, чи фон із Telegram оброблено (тести прискорюють) */
   telegramBgPollMs?: number;
   mediaRoot: string;
+  /** куди скрипт налаштування перемикає модулі Felicity (FELICITY_PUBLIC_HOST, інакше домен PUBLIC_URL) */
+  felicity?: { host: string; port: number } | null;
   mono?: MonoClient | null;
   /** погода/тривоги; без нього екрани отримують feeds = null */
   feeds?: FeedHub | null;

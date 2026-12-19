@@ -183,6 +183,13 @@
       "when": 1797680358250,
       "tag": "0025_power_scenarios",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797685132199,
+      "tag": "0026_enroll_tokens",
+      "breakpoints": true
     }
   ]
 }

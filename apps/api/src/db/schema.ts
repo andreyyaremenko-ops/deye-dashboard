@@ -239,6 +239,22 @@ export const tuyaAccounts = pgTable("tuya_accounts", {
 });
 
 /**
+ * Одноразове посилання на скрипт налаштування логера (зараз — Felicity): адмін бере в кабінеті команду,
+ * скрипт у мережі закладу знаходить модулі й прив'язує їх до організації цим токеном. Живе 30 хв, до 10 модулів.
+ * Зберігається лише sha256.
+ */
+export const enrollTokens = pgTable("enroll_tokens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  createdBy: text("created_by"),
+  uses: integer("uses").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * Сценарій розеток: усі умови (мережа, заряд, сонце, споживання, час, тривога) виконуються довше за
  * delayS -> розетки targets вмикаються (turnOn) чи вимикаються; умови минули -> зворотна дія (revert).
  * state: idle — сценарій не діє; active — ми перемкнули розетки. Схема умов — @deye/shared power.ts,
@@ -407,6 +423,6 @@ export const aiUsage = pgTable("ai_usage", {
 export const schema = {
   user, session, account, verification, plans, organizations, memberships, invites, inverterModels, devices,
   telemetryRaw, telemetry, deviceState, deviceCounters, backgrounds, transcodeJobs, screens, firmware, loggerFrames, payments,
-  menuStyles, menus, menuSections, menuItems, dishImages, aiJobs, aiUsage, radioStations, nvrServers, tuyaAccounts, powerScenarios, liveStreams, telegramLinks, telegramCodes,
+  menuStyles, menus, menuSections, menuItems, dishImages, aiJobs, aiUsage, radioStations, nvrServers, tuyaAccounts, powerScenarios, enrollTokens, liveStreams, telegramLinks, telegramCodes,
 };
 export { sql };
