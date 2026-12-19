@@ -515,3 +515,11 @@ html, body { overflow-x: hidden; }
 .cmd-box { display: grid; grid-template-columns: 1fr auto; gap: .4rem .6rem; align-items: center; padding: .6rem .75rem; border: 1px solid var(--line-2); border-radius: var(--radius-s); background: var(--input); }
 .cmd-box code { font-size: .85rem; }
 .cmd-box .muted { grid-column: 1 / -1; }
+
+/* лендінг: список під картками «Наживо», приклади сценаріїв розеток */
+.land-points { margin: 1.4rem 0 0; padding-left: 1.2rem; color: var(--muted); line-height: 1.6; display: grid; gap: .35rem; }
+.land-points li::marker { color: var(--l-cyan); }
+.land-sub { margin: 1.8rem 0 .8rem; font-size: 1.05rem; }
+.scenario-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.scenario-chips span { padding: .45rem .8rem; border-radius: 999px; border: 1px solid rgba(34,211,238,.3); background: rgba(34,211,238,.07); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; }
+.land-note { margin-top: 1.2rem; max-width: 60rem; }

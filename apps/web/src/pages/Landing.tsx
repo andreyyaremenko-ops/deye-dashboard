@@ -21,7 +21,7 @@ export function Landing({ me, lang = "uk" }: { me: Me | null; lang?: Lang }) {
     <header className="land-top">
       <Link href={pathOf(lang)} className="brand"><Logo />{PRODUCT_NAME}</Link>
       <nav>
-        <a href="#signage">{t.nav.signage}</a><a href="#how">{t.nav.how}</a><a href="#features">{t.nav.features}</a><a href="#live">{t.nav.live}</a><a href="#energy">{t.nav.energy}</a><a href="#partners">{t.nav.partners}</a><a href="#tv-app">{t.nav.tvApp}</a><a href="#pricing">{t.nav.pricing}</a><a href="#faq">{t.nav.faq}</a>
+        <a href="#signage">{t.nav.signage}</a><a href="#how">{t.nav.how}</a><a href="#features">{t.nav.features}</a><a href="#live">{t.nav.live}</a><a href="#energy">{t.nav.energy}</a><a href="#smart">{t.nav.smart}</a><a href="#partners">{t.nav.partners}</a><a href="#tv-app">{t.nav.tvApp}</a><a href="#pricing">{t.nav.pricing}</a><a href="#faq">{t.nav.faq}</a>
         {/* повне перезавантаження: інша мова — окремий пререндерений документ зі своїм <head> */}
         <a href={pathOf(other)} hrefLang={other} className="lang-switch" onClick={cta(`lang_${other}`)}>{t.nav.otherLang}</a>
         {me ? <Link href="/app" className="btn btn-primary">{t.nav.cabinet}</Link> : <><Link href="/login" className="btn btn-ghost">{t.nav.login}</Link><Link href="/signup" className="btn btn-primary" onClick={cta("header")}>{t.nav.tryFree}</Link></>}
@@ -95,6 +95,7 @@ export function Landing({ me, lang = "uk" }: { me: Me | null; lang?: Lang }) {
       <div className="steps">
         {t.live.cards.map(([i, h, p], k) => <div key={h} className="step"><span className={`n ${ICON_TONE[k]}`}>{i}</span><h3>{h}</h3><p>{p}</p></div>)}
       </div>
+      <ul className="land-points">{t.live.points.map((x) => <li key={x}>{x}</li>)}</ul>
     </section>
 
     <section id="tv-app" className="land-sec">
@@ -116,8 +117,20 @@ export function Landing({ me, lang = "uk" }: { me: Me | null; lang?: Lang }) {
       <h2>{t.energy.title}</h2>
       <p className="lead">{t.energy.lead}</p>
       <div className="steps">
-        {t.energy.cards.map(([i, h, p], k) => <div key={h} className="step"><span className={`n ${ICON_TONE[k]}`}>{i}</span><h3>{h}</h3><p>{p}</p></div>)}
+        {t.energy.cards.map(([i, h, p], k) => <div key={h} className="step"><span className={`n ${ICON_TONE[k % ICON_TONE.length]}`}>{i}</span><h3>{h}</h3><p>{p}</p></div>)}
       </div>
+    </section>
+
+    <section id="smart" className="land-sec">
+      <span className="kicker">{t.smart.kicker}</span>
+      <h2>{t.smart.title}</h2>
+      <p className="lead">{t.smart.lead}</p>
+      <div className="steps">
+        {t.smart.cards.map(([i, h, p], k) => <div key={h} className="step"><span className={`n ${ICON_TONE[k]}`}>{i}</span><h3>{h}</h3><p>{p}</p></div>)}
+      </div>
+      <h3 className="land-sub">{t.smart.examplesTitle}</h3>
+      <div className="scenario-chips">{t.smart.examples.map((x) => <span key={x}>{x}</span>)}</div>
+      <p className="muted small land-note">{t.smart.note}</p>
     </section>
 
     <section id="partners" className="land-sec">

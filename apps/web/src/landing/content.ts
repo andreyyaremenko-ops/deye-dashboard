@@ -13,15 +13,17 @@ type Card = [icon: string, title: string, text: string];
 export interface LandingContent {
   htmlLang: string; ogLocale: string;
   meta: { title: string; description: string; ogTitle: string; ogDescription: string; appDescription: string };
-  nav: { signage: string; how: string; features: string; live: string; energy: string; partners: string; pricing: string; faq: string; login: string; cabinet: string; tryFree: string; otherLang: string; tvApp: string };
+  nav: { signage: string; how: string; features: string; live: string; energy: string; smart: string; partners: string; pricing: string; faq: string; login: string; cabinet: string; tryFree: string; otherLang: string; tvApp: string };
   hero: { eyebrow: string; h1a: string; h1em: string; lead: string; cta: string; how: string; openTv: string; notes: string[]; tvBar: string; live: string; chips: [string, string][]; watchLive: string; videoAlt: string; imgAlt: string };
   signage: { kicker: string; title: string; lead: string; cards: Card[] };
   how: { kicker: string; title: string; steps: [string, string][] };
   features: { kicker: string; title: string; bigTag: string; bigTitle: string; bigText: string; stats: [string, string][]; cards: Card[]; wide: string[] };
   energy: { kicker: string; title: string; lead: string; cards: Card[] };
   /** наживо з телефона: пряма трансляція з камери і телеграм-бот закладу */
-  live: { kicker: string; title: string; lead: string; cards: Card[] };
+  live: { kicker: string; title: string; lead: string; cards: Card[]; points: string[] };
+  smart: { kicker: string; title: string; lead: string; cards: Card[]; examplesTitle: string; examples: string[]; note: string };
   /** партнери, з якими зроблено інтеграцію (дані їхніх станцій — на наших екранах) */
+
   partners: { kicker: string; title: string; lead: string; items: { name: string; url: string; logo: string; tag: string; text: string; points: string[]; cta: string }[] };
   /** застосунок для Android TV (apps/android) і вхід на екран з телевізора без набору адреси */
   tvApp: { kicker: string; title: string; lead: string; cards: Card[]; download: string; downloadNote: string; openTv: string; tvNote: string };
@@ -36,12 +38,12 @@ const uk: LandingContent = {
   htmlLang: "uk", ogLocale: "uk_UA",
   meta: {
     title: "Електронне меню на телевізор для кафе і магазинів — SunHunter TV",
-    description: "Меню-борд і digital signage на будь-якому Smart TV: меню з цінами, сцени за розкладом, відеофони, QR-коди, радіо. Плюс віджети сонячної станції Deye. Безкоштовний тариф назавжди, відкритий код.",
+    description: "Меню-борд і digital signage на будь-якому Smart TV: меню з цінами, сцени за розкладом, відеофони, QR-коди, радіо. Плюс віджети сонячної станції Deye чи Felicity і розумні розетки, що самі вимикають бойлер, коли зникло світло. Безкоштовний тариф назавжди, відкритий код.",
     ogTitle: "SunHunter TV — електронне меню і digital signage на телевізорі закладу",
     ogDescription: "Зберіть екран у редакторі, відкрийте посилання на телевізорі. Меню, сцени за розкладом, відеофони, QR, радіо, а для закладів на сонці — батарея і час автономії наживо.",
-    appDescription: "Сервіс електронних меню та digital signage для кафе, магазинів і офісів на Smart TV: меню з цінами, сцени за розкладом, відеофони, QR-коди, онлайн-радіо, пряма трансляція з телефона, голосові й оголошення через Telegram, віджети сонячної станції Deye.",
+    appDescription: "Сервіс електронних меню та digital signage для кафе, магазинів і офісів на Smart TV: меню з цінами, сцени за розкладом, відеофони, QR-коди, онлайн-радіо, пряма трансляція з телефона, голосові й оголошення через Telegram, віджети сонячної станції (Deye, Felicity, Anenji) і сценарії розумних розеток Tuya / Smart Life.",
   },
-  nav: { signage: "Меню-борд", how: "Як це працює", features: "Можливості", live: "Наживо", energy: "Сонячна станція", partners: "Партнери", pricing: "Тарифи", faq: "Питання", login: "Увійти", cabinet: "Кабінет", tryFree: "Спробувати безкоштовно", otherLang: "EN", tvApp: "Android TV" },
+  nav: { signage: "Меню-борд", how: "Як це працює", features: "Можливості", live: "Наживо", energy: "Сонячна станція", smart: "Автоматика", partners: "Партнери", pricing: "Тарифи", faq: "Питання", login: "Увійти", cabinet: "Кабінет", tryFree: "Спробувати безкоштовно", otherLang: "EN", tvApp: "Android TV" },
   hero: {
     eyebrow: "Електронне меню · digital signage · будь-який Smart TV",
     h1a: "Електронне меню на", h1em: "телевізорі вашого закладу",
@@ -104,11 +106,12 @@ const uk: LandingContent = {
   },
   energy: {
     kicker: "Для закладів на сонці", title: "Коли вимкнули світло",
-    lead: "Якщо заклад живиться від гібридного інвертора Deye, екран відповідає на головне питання персоналу сам: скільки ще протримаємось.",
+    lead: "Якщо заклад живиться від гібридного інвертора Deye, Felicity чи Anenji, екран відповідає на головне питання персоналу сам: скільки ще протримаємось.",
     cards: [
       ["⚡", "Мережі немає — екран покаже одразу", "Віджет мережі стає червоним: «світло вимкнено, працюємо від батареї». Можна закріпити окрему сцену на час відключення."],
       ["🔋", "Скільки годин лишилось", "Залишок батареї і прогноз «≈ 3 год 20 хв при поточному споживанні». Впав нижче 40% — жовтий, наближається до мінімуму — червоний."],
       ["🍳", "Що можна вмикати", "Споживання наживо: увімкнули гриль чи бойлер — цифра і прогноз змінились тут же. Персонал сам вирішує, що відкласти до світла."],
+      ["🔌", "Deye, Felicity, Anenji", "Deye — через Wi-Fi-стік Solarman, що вже стоїть в інверторі. Felicity (IVEM та інші з модулем IOTH2407) — однією командою з кабінету: скрипт сам знаходить модуль у мережі закладу, а застосунок FSolar працює далі. Anenji / SRNE — через їхній Wi-Fi-логер."],
     ],
   },
   live: {
@@ -119,8 +122,33 @@ const uk: LandingContent = {
       ["🎙", "Голосові через Telegram", "Записали голосове в боті закладу — на телевізорі сигнал, ваш голос і банер з імʼям. Радіо й трансляція на цей час притишуються. Доступ видаєте кодом з кабінету."],
       ["✍️", "Оголошення й фони з Telegram", "Текст стає великим банером на екрані. Фото чи відео — одразу у фони закладу, і бот запропонує поставити його на потрібний телевізор."],
     ],
+    points: [
+      "Трансляція йде з браузера телефона чи ноутбука — без застосунків; можна перемикати фронтальну й основну камеру просто під час ефіру",
+      "Для студійної картинки підійде OBS: та сама трансляція за протоколом WHIP, ключ видає кабінет",
+      "Сучасні ТБ показують ефір із затримкою менше секунди, старі (Tizen, старі приставки) — автоматично через HLS із затримкою ≈ 4 с",
+      "Немає ефіру — на екрані заставка або нічого; почався — сцена з трансляцією підхоплює його сама, радіо на цей час замовкає",
+      "Система моніторингу мережі може слати на екран текст чи аудіо через вебхук — як голосові з бота",
+    ],
   },
-  partners: {
+  smart: {
+    kicker: "Розумні розетки Tuya / Smart Life", title: "Бойлер вимкнеться сам, коли зникне світло",
+    lead: "Підключіть хмару Tuya один раз — і розетки, реле та автомати закладу зʼявляться в кабінеті плашками зі станом «увімкнено / вимкнено / не в мережі». Далі сценарії: сервер стежить за інвертором, часом і тривогою та сам перемикає прилади.",
+    cards: [
+      ["⚡", "Зникла мережа — гасимо зайве", "Бойлер, кондиціонер, тепла підлога вимикаються, щойно інвертор перейшов на батарею, і вмикаються назад, коли світло дали. Батареї вистачає на касу, світло і каву."],
+      ["☀", "Надлишок сонця — у справу", "Батарея повна, а сонце дає понад 2.5 кВт? Сценарій сам увімкне бойлер чи зарядку електромобіля і вимкне, коли зайде хмара. Пороги мають запас, тож розетка не клацає туди-сюди."],
+      ["🕒", "Розклад і тривога", "Вивіска з 18:00 до 23:00 лише в будні, обігрівач уночі, вимкнути все під час повітряної тривоги в вашій громаді — умови поєднуються як завгодно."],
+    ],
+    examplesTitle: "Приклади сценаріїв",
+    examples: [
+      "мережі немає → вимкнути бойлер і кондиціонер, світло дали → увімкнути",
+      "заряд < 30 % → вимкнути теплу підлогу",
+      "сонце > 2.5 кВт і заряд > 90 % і 10:00–16:00 → увімкнути бойлер",
+      "споживання > 8 кВт → вимкнути зарядку авто",
+      "тривога в Баришівській громаді → вимкнути вивіску",
+      "пн–пт 07:00–09:00 → увімкнути кавоварку",
+    ],
+    note: "Потрібен безкоштовний хмарний проєкт на platform.tuya.com, привʼязаний до вашого акаунта Smart Life — у кабінеті є покрокова інструкція. Команди йдуть через хмару, тому розетка й роутер мають живитись від виходу інвертора.",
+  },  partners: {
     kicker: "Партнери", title: "Працюємо разом",
     lead: "Інтеграції, які дають вашій станції більше: дані надходять напряму, без зайвого обладнання.",
     items: [{
@@ -148,7 +176,9 @@ const uk: LandingContent = {
       ["Які телевізори підходять?", "Будь-який Smart TV з браузером: Samsung, LG, Android TV, або приставка. На телевізорі відкриваєте tv.sun-hunter.men/tv і вводите шестизначний код із кабінету."],
       ["Чи можна показувати різне меню вранці та ввечері?", "Так. На одному телевізорі може бути до десяти сцен. Кожна має свій час показу і необовʼязковий розклад за годинами, наприклад сніданки з 8:00 до 12:00."],
       ["Скільки це коштує?", "Тариф Free безкоштовний назавжди і має весь функціонал: один телевізор і один логер, усі віджети, власні відеофони й фото, радіо, історія за рік. Pro — 600 ₴ на місяць: те саме на 5 телевізорів і 5 логерів, без брендингу на екрані. Оплата карткою через monobank."],
-      ["Які інвертори підтримуються?", "Гібридні інвертори Deye: однофазні SG0xLP1, трифазні низьковольтні SG04LP3 і високовольтні SG01HP3. Дані читаються через Wi-Fi-стік Solarman, який уже є в інверторі; застосунок Solarman продовжує працювати. Інші бренди підключаємо за запитом у тарифі Max."],
+      ["Які інвертори підтримуються?", "Гібридні інвертори Deye (однофазні SG0xLP1, трифазні SG04LP3 і високовольтні SG01HP3) — через Wi-Fi-стік Solarman, що вже є в інверторі. Felicity (IVEM та інші з Wi-Fi-модулем IOTH2407) і Anenji / SRNE. Рідні застосунки Solarman і FSolar продовжують працювати. Інші бренди підключаємо за запитом у тарифі Max."],
+      ["Як підключити інвертор Felicity?", "У кабінеті «Пристрої → Логер Felicity» отримайте команду, вставте її в PowerShell на компʼютері в тій самій Wi-Fi мережі і перезапустіть модуль, коли скрипт попросить. Скрипт сам знайде модуль, привʼяже його до закладу і переведе на наш сервер — нічого не треба шукати в налаштуваннях. Повернути як було можна такою самою командою."],
+      ["Які розумні розетки підходять?", "Будь-які розетки, реле, автомати й подовжувачі Tuya / Smart Life (більшість недорогих Wi-Fi розеток). Ви підключаєте свій акаунт через безкоштовний проєкт на platform.tuya.com, а сценарії налаштовуєте в кабінеті. Застосунок Smart Life працює як і раніше."],
       ["У мене інвертор не Deye. Що робити?", "Підключіть станцію через нашого партнера CORDTEH Solar (solar.cordteh.com): вони пишуть драйвери під різні інвертори, а показники зі станції напряму надходять на екран SunHunter TV. Для мереж закладів інші бренди підключаємо й самі в тарифі Max."],
       ["Як швидко щось оголосити в залі?", "Через телеграм-бот закладу: адміністратор видає код у кабінеті, і далі голосове, текст чи фото з телефона за кілька секунд на вибраному телевізорі. Для подій наживо є пряма трансляція з камери телефона."],
       ["Що бачить персонал під час відключення світла?", "Червоний банер «світла немає з 14:20», залишок батареї у відсотках і прогноз «вистачить ≈ 3 год 20 хв при поточному споживанні». Увімкнули гриль — прогноз перерахувався одразу."],
@@ -163,12 +193,12 @@ const en: LandingContent = {
   htmlLang: "en", ogLocale: "en_US",
   meta: {
     title: "Digital menu boards for any Smart TV — SunHunter TV signage",
-    description: "Digital menu board and signage software for cafés, shops and offices: menus with prices, scheduled scenes, video backgrounds, QR codes, radio, plus live Deye solar widgets. Free plan forever, open source.",
+    description: "Digital menu board and signage software for cafés, shops and offices: menus with prices, scheduled scenes, video backgrounds, QR codes, radio, plus live solar widgets for Deye and Felicity and smart plugs that switch off the boiler when the grid goes down. Free plan forever, open source.",
     ogTitle: "SunHunter TV — digital menu boards and signage on the TV you already have",
     ogDescription: "Build a screen in the web editor, open one link on the TV. Menus, scheduled scenes, video backgrounds, QR codes, radio, and for solar-powered venues, live battery and blackout runtime.",
-    appDescription: "Digital menu board and signage service for cafés, shops and offices on any Smart TV: menus with prices, scheduled scenes, video backgrounds, QR codes, online radio, live streaming from a phone, voice messages and announcements via Telegram, and live Deye solar inverter widgets.",
+    appDescription: "Digital menu board and signage service for cafés, shops and offices on any Smart TV: menus with prices, scheduled scenes, video backgrounds, QR codes, online radio, live streaming from a phone, voice messages and announcements via Telegram, live solar inverter widgets (Deye, Felicity, Anenji) and Tuya / Smart Life smart plug scenarios.",
   },
-  nav: { signage: "Menu board", how: "How it works", features: "Features", live: "Live", energy: "Solar", partners: "Partners", pricing: "Pricing", faq: "FAQ", login: "Log in", cabinet: "Dashboard", tryFree: "Try it free", otherLang: "UA", tvApp: "Android TV" },
+  nav: { signage: "Menu board", how: "How it works", features: "Features", live: "Live", energy: "Solar", smart: "Automation", partners: "Partners", pricing: "Pricing", faq: "FAQ", login: "Log in", cabinet: "Dashboard", tryFree: "Try it free", otherLang: "UA", tvApp: "Android TV" },
   hero: {
     eyebrow: "Digital menu board · signage · any Smart TV",
     h1a: "A digital menu board on", h1em: "the TV you already have",
@@ -231,11 +261,12 @@ const en: LandingContent = {
   },
   energy: {
     kicker: "For solar-powered venues", title: "When the power goes out",
-    lead: "If your venue runs on a Deye hybrid inverter, the screen answers the staff's main question by itself: how long can we keep going?",
+    lead: "If your venue runs on a Deye, Felicity or Anenji hybrid inverter, the screen answers the staff's main question by itself: how long can we keep going?",
     cards: [
       ["⚡", "Grid down: the screen shows it at once", "The grid widget turns red: \"power is out, running on battery\". You can pin a dedicated scene for the duration of an outage."],
       ["🔋", "Hours left", "Remaining battery and an estimate such as \"about 3 h 20 min at the current load\". Below 40% it turns yellow, near the minimum it turns red."],
       ["🍳", "What is safe to switch on", "Live consumption: turn on the grill or the boiler and both the number and the estimate change right away. Staff decide what can wait."],
+      ["🔌", "Deye, Felicity, Anenji", "Deye through the Solarman Wi-Fi stick already in the inverter. Felicity (IVEM and others with the IOTH2407 module) with one command from the dashboard: a script finds the module on the venue's network, and the FSolar app keeps working. Anenji / SRNE through their Wi-Fi logger."],
     ],
   },
   live: {
@@ -246,6 +277,32 @@ const en: LandingContent = {
       ["🎙", "Voice messages via Telegram", "Record a voice message in the venue's bot: the TV plays a chime, your voice and a banner with your name. Radio and the live stream dip while it plays. Access is granted with a code from the dashboard."],
       ["✍️", "Announcements and backgrounds via Telegram", "Text becomes a large banner on screen. A photo or video goes straight into the venue's backgrounds, and the bot offers to put it on the TV you choose."],
     ],
+    points: [
+      "Stream straight from the browser on a phone or laptop, no apps; switch between front and back cameras mid-stream",
+      "For a studio picture use OBS: the same stream over WHIP, with a key from the dashboard",
+      "Modern TVs play the stream with under a second of delay; older ones (Tizen, old TV sticks) fall back to HLS automatically, about 4 s",
+      "Off air, the screen shows a placeholder or nothing; once you go live, the stream scene picks it up and the radio goes quiet",
+      "Your network monitoring system can push text or audio to the screen through a webhook, just like voice messages from the bot",
+    ],
+  },
+  smart: {
+    kicker: "Tuya / Smart Life smart plugs", title: "The boiler switches itself off when the power goes",
+    lead: "Connect your Tuya cloud once and the venue's plugs, relays and breakers appear in the dashboard as tiles showing on, off or offline. Then add scenarios: the server watches the inverter, the clock and air alerts and switches appliances for you.",
+    cards: [
+      ["⚡", "Grid down: shed the load", "The boiler, air conditioner and floor heating switch off as soon as the inverter goes to battery and back on when the grid returns. The battery keeps the till, the lights and the coffee going."],
+      ["☀", "Put surplus sun to work", "Battery full and the panels give over 2.5 kW? A scenario turns on the boiler or the EV charger and switches it off when a cloud comes. Thresholds have a margin, so plugs don't flap."],
+      ["🕒", "Schedules and air alerts", "A sign from 18:00 to 23:00 on weekdays only, a heater at night, everything off during an air alert in your community: combine conditions any way you like."],
+    ],
+    examplesTitle: "Example scenarios",
+    examples: [
+      "grid down → turn off the boiler and AC; grid back → turn them on",
+      "battery < 30% → turn off floor heating",
+      "sun > 2.5 kW and battery > 90% and 10:00–16:00 → turn on the boiler",
+      "load > 8 kW → turn off the EV charger",
+      "air alert in your community → turn off the sign",
+      "Mon–Fri 07:00–09:00 → turn on the coffee machine",
+    ],
+    note: "You need a free cloud project on platform.tuya.com linked to your Smart Life account; the dashboard walks you through it. Commands go through the cloud, so the plug and the router must be powered from the inverter output.",
   },
   partners: {
     kicker: "Partners", title: "Working together",
@@ -275,7 +332,9 @@ const en: LandingContent = {
       ["Which TVs are supported?", "Any Smart TV with a browser: Samsung, LG, Android TV, or a TV stick. Open tv.sun-hunter.men/tv on the TV and enter the six-digit code from the dashboard."],
       ["Can I show a different menu in the morning and in the evening?", "Yes. One TV can have up to ten scenes. Each has its own display time and an optional schedule, for example breakfast from 8:00 to 12:00."],
       ["How much does it cost?", "The Free plan is free forever with every feature: one TV and one logger, all widgets, your own videos and photos, radio, a year of history. Pro is 600 UAH per month (about $15): the same for 5 TVs and 5 loggers, with no branding on screen."],
-      ["Which inverters are supported?", "Deye hybrid inverters: single-phase SG0xLP1, three-phase low-voltage SG04LP3 and high-voltage SG01HP3. Data is read through the Solarman Wi-Fi stick the inverter already has, and the Solarman app keeps working. Other brands on request in the Max plan."],
+      ["Which inverters are supported?", "Deye hybrid inverters (single-phase SG0xLP1, three-phase SG04LP3 and high-voltage SG01HP3) through the Solarman Wi-Fi stick the inverter already has. Felicity (IVEM and others with the IOTH2407 Wi-Fi module) and Anenji / SRNE. The vendor apps, Solarman and FSolar, keep working. Other brands on request in the Max plan."],
+      ["How do I connect a Felicity inverter?", "In the dashboard, open Devices → Felicity logger, copy the command, paste it into PowerShell on a computer on the same Wi-Fi and restart the module when the script asks. The script finds the module, links it to your venue and points it at our server; there is nothing to look up in settings. The same kind of command puts it back."],
+      ["Which smart plugs work?", "Any Tuya / Smart Life plugs, relays, breakers and power strips (most inexpensive Wi-Fi plugs). You connect your own account through a free project on platform.tuya.com and set up scenarios in the dashboard. The Smart Life app keeps working as before."],
       ["My inverter isn't a Deye. What can I do?", "Connect your station through our partner CORDTEH Solar (solar.cordteh.com): they write drivers for different inverters, and the station's readings flow directly to your SunHunter TV screen. For venue chains we also connect other brands ourselves on the Max plan."],
       ["How do I announce something in the room quickly?", "Through the venue's Telegram bot: the manager issues a code in the dashboard, and from then on a voice message, text or photo from a phone is on the chosen TV within seconds. For live events there is a live stream from the phone's camera."],
       ["What do staff see during a blackout?", "A red banner \"no grid power since 14:20\", the remaining battery in percent and an estimate \"about 3 h 20 min at the current load\". Turn on the grill and the estimate is recalculated at once."],
