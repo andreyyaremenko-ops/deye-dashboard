@@ -8,6 +8,7 @@ import { RedisStateStore } from "./state/store.ts";
 import { startLoggerServer } from "./solarman/server.ts";
 import { startAnenjiServer } from "./anenji/server.ts";
 import { parseUdpTokens, startUdpJsonServer } from "./udpjson/server.ts";
+import { loadTlsCert, startFelicityServer, upstreamFactory } from "./felicity/server.ts";
 import { createMonoClient } from "./billing/mono.ts";
 import { expireSubscriptions } from "./billing/service.ts";
 import { notifyExpired, sendExpiryReminders } from "./billing/reminders.ts";
@@ -110,8 +111,21 @@ anenji = startAnenjiServer({ db, ingest, log: app.log }, config.ANENJI_PORT);
 // ESP32 біля інвертора, що сам рахує метрики і шле їх у JSON: той самий номер порту, але UDP
 udpJson = startUdpJsonServer({ db, ingest, log: app.log, tokens: parseUdpTokens(config.UDPJSON_TOKENS) }, config.UDPJSON_PORT);
 
+// Модулі Felicity (IOTH2407): MQTT поверх TLS, ретрансляція в хмару Felicity, опитування раз на 10 с
+let felicity: ReturnType<typeof startFelicityServer> | null = null;
+if (config.FELICITY_PORT) {
+  try {
+    felicity = startFelicityServer({
+      db, ingest, log: app.log, upstream: upstreamFactory(config.FELICITY_UPSTREAM),
+      tls: loadTlsCert(config.FELICITY_TLS_CERT, config.FELICITY_TLS_KEY),
+    }, config.FELICITY_PORT);
+  } catch (e) {
+    app.log.error({ err: String(e) }, "felicity: приймач не запущено");
+  }
+}
+
 app.addHook("onClose", async () => {
-  feeds.stop(); stickServer.server.close(); anenji?.server.close(); client.end(true);
+  feeds.stop(); stickServer.server.close(); anenji?.server.close(); felicity?.server.close(); client.end(true);
   await udpJson?.close(); await store.close(); await sql.end();
 });
 
