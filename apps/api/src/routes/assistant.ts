@@ -7,17 +7,17 @@
  */
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { timingSafeEqual } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
-  ASSISTANT_QR_ROTATE_S, aiProviders, assistantInputSchema,
+  ASSISTANT_QR_ROTATE_S, ASSISTANT_SHOW_MAX, aiProviders, assistantShowables, assistantInputSchema, assistantUsageSchema,
   type AssistantAgentConfig, type AssistantJoin, type AssistantScreenInfo, type AssistantTicketInfo,
 } from "@deye/shared/assistant";
 import { AssistantHub, type Talk } from "../assistant/hub.ts";
 import * as svc from "../assistant/service.ts";
 import { callHttpTool } from "../assistant/tools.ts";
 import { buildVenue } from "../avatar/context.ts";
-import { aiKeys, screens, telegramLinks } from "../db/schema.ts";
+import { aiKeys, devices, screens, telegramLinks } from "../db/schema.ts";
 import { conflict, forbidden, HttpError, notFound, unauthorized } from "../lib/errors.ts";
 import { publicScreen } from "../screens/service.ts";
 import { isPrivate } from "./internal.ts";
@@ -45,7 +45,7 @@ export async function assistantRoutes(app: FastifyInstance, deps: Deps) {
     await svc.deleteKey(db, orgId, provider as "openai");
     return svc.listKeys(db, orgId);
   });
-  app.get("/api/orgs/:orgId/assistants", async (req) => { const { orgId } = await member(deps, req, orgParams, "admin"); return { configured: !!lk, items: await svc.list(db, orgId) }; });
+  app.get("/api/orgs/:orgId/assistants", async (req) => { const { orgId } = await member(deps, req, orgParams, "admin"); return { configured: !!lk, items: await svc.list(db, orgId), recent: await svc.recentTalks(db, orgId) }; });
   app.post("/api/orgs/:orgId/assistants", async (req, reply) => {
     const { orgId } = await member(deps, req, orgParams, "admin");
     return reply.code(201).send(await svc.create(db, orgId, assistantInputSchema.parse(req.body)));
@@ -61,11 +61,11 @@ export async function assistantRoutes(app: FastifyInstance, deps: Deps) {
   });
 
   // --- розмови ---
-  const poke = (t: { screenId: string; assistantId: string }) => { void store.sendToScreen(t.screenId, { type: "assistant", assistantId: t.assistantId }); };
+  const poke = (t: Talk, live: boolean) => { void store.sendToScreen(t.screenId, { type: "assistant", assistantId: t.assistantId, live, show: live ? t.show : [] }); };
   const finish = async (sid: string, reason: string, error: string | null = null) => {
     const t = hub.end(sid);
     if (!t) return;
-    poke(t);
+    poke(t, false);
     await svc.closeSession(db, t.rowId, Math.min(t.maxS + 15, Math.round((Date.now() - t.startedAt) / 1000)), reason, error);
     await lk?.closeRoom(sid);
   };
@@ -92,7 +92,7 @@ export async function assistantRoutes(app: FastifyInstance, deps: Deps) {
     if (t && lk) {
       const a = await svc.get(db, id);
       return { state: "live", name: a?.config.name ?? "", url: null, refreshS: 15,
-        room: { sid: t.sid, url: lk.publicUrl, token: await lk.tvToken(t.sid, t.maxS + 60), sound: a?.config.sound ?? "phone" } };
+        room: { sid: t.sid, url: lk.publicUrl, token: await lk.tvToken(t.sid, t.maxS + 60), sound: a?.config.sound ?? "phone", show: t.show } };
     }
     const av = await available(id, row.orgId);
     if (!av) return { state: "off", name: "", url: null, refreshS: 30, room: null };
@@ -118,13 +118,13 @@ export async function assistantRoutes(app: FastifyInstance, deps: Deps) {
     try {
       const av = await available(t.assistantId, t.orgId);
       if (!av) throw new HttpError(503, "Асистент зараз недоступний", "offline");
-      const talk = hub.start(t, await svc.openSession(db, t.assistantId), av.maxS);
+      const talk = hub.start(t, await svc.openSession(db, t.assistantId, av.a.config.model), av.maxS);
       try { await lk.openRoom(talk.sid); }
       catch (e) {
         await finish(talk.sid, "error", `LiveKit: ${String(e)}`);
         throw new HttpError(503, "Асистент зараз недоступний", "offline");
       }
-      poke(talk);
+      poke(talk, true);
       return { sid: talk.sid, url: lk.publicUrl, token: await lk.guestToken(talk.sid, talk.maxS + 60) };
     } finally { hub.release(t); }
   });
@@ -133,10 +133,13 @@ export async function assistantRoutes(app: FastifyInstance, deps: Deps) {
 
   // --- агент ---
   const secret = deps.assistant ? Buffer.from(`Bearer ${deps.assistant.internalSecret}`) : null;
-  const agentTalk = (req: FastifyRequest): Talk => {
+  const agentAuth = (req: FastifyRequest) => {
     if (!isPrivate(req.ip)) throw forbidden();
     const got = Buffer.from(String(req.headers.authorization ?? ""));
     if (!secret || got.length !== secret.length || !timingSafeEqual(got, secret)) throw unauthorized();
+  };
+  const agentTalk = (req: FastifyRequest): Talk => {
+    agentAuth(req);
     const t = hub.talk(sidParams.parse(req.params).sid);
     if (!t) throw notFound("Розмову завершено");
     return t;
@@ -147,6 +150,12 @@ export async function assistantRoutes(app: FastifyInstance, deps: Deps) {
     return publicScreen(db, row.viewToken);
   };
 
+  /** Що цей асистент може показати: назви пристроїв — з БД, на ТБ їх немає. */
+  const showables = async (scr: Awaited<ReturnType<typeof screenOf>>) => {
+    const names = scr.deviceIds.length ? await db.select({ id: devices.id, name: devices.name }).from(devices).where(inArray(devices.id, scr.deviceIds)) : [];
+    return assistantShowables(scr.config, (id) => names.find((n) => n.id === id)?.name ?? null);
+  };
+
   app.get("/internal/assistant/sessions/:sid", async (req): Promise<AssistantAgentConfig> => {
     const t = agentTalk(req);
     const a = await svc.get(db, t.assistantId);
@@ -154,7 +163,7 @@ export async function assistantRoutes(app: FastifyInstance, deps: Deps) {
     if (!a || !k) throw notFound("Асистента чи ключ видалено");
     const scr = await screenOf(t);
     const c = a.config;
-    return { provider: c.provider, model: c.model, voice: c.voice, apiKey: k.key, greeting: c.greeting, tools: svc.agentTools(c),
+    return { provider: c.provider, model: c.model, voice: c.voice, apiKey: k.key, greeting: c.greeting, tools: svc.agentTools(c, await showables(scr)),
       instructions: svc.instructions(c, { name: scr.name, place: scr.location?.name ?? null }), maxS: Math.max(10, Math.round(t.maxS - (Date.now() - t.startedAt) / 1000)) };
   });
   app.post("/internal/assistant/sessions/:sid/tool", async (req) => {
@@ -167,12 +176,29 @@ export async function assistantRoutes(app: FastifyInstance, deps: Deps) {
       if (!a?.config.builtins.includes(name as "get_menu")) return { result: "Помилка: такого тула немає" };
       if (name === "notify_staff") return { result: await notifyStaff(t, a.config.name, String(args.message ?? "")) };
       const scr = await screenOf(t);
+      if (name === "show_on_screen") {
+        const all = await showables(scr);
+        const want = (Array.isArray(args.items) ? args.items : []).map(String).slice(0, ASSISTANT_SHOW_MAX);
+        const ok = all.filter((s) => want.includes(s.id));
+        if (want.length && !ok.length) return { result: "Помилка: такого на цьому екрані немає" };
+        t.show = ok.map((s) => s.id);
+        poke(t, true);
+        return { result: ok.length ? `На екрані: ${ok.map((s) => s.label).join("; ")}` : "З екрана прибрано" };
+      }
       const venue = buildVenue(scr, await store.getMany(scr.deviceIds), deps.feeds ? await deps.feeds.alertFor(scr.location) : null);
       return { result: svc.venueAnswer(name as "get_menu", venue) };
     } catch (e) {
       app.log.warn({ sid: t.sid, tool: name, err: String(e) }, "assistant: тул не спрацював");
       return { result: `Помилка: ${e instanceof Error ? e.message : "тул недоступний"}` };
     }
+  });
+  // токени з початку розмови; приходять після кожної відповіді моделі і ще раз наприкінці, коли розмову вже закрито
+  app.post("/internal/assistant/sessions/:sid/usage", async (req) => {
+    agentAuth(req);
+    const rowId = hub.rowOf(sidParams.parse(req.params).sid);
+    if (!rowId) throw notFound("Розмову завершено");
+    await svc.saveUsage(db, rowId, assistantUsageSchema.parse(req.body));
+    return { ok: true };
   });
   app.post("/internal/assistant/sessions/:sid/end", async (req) => {
     const t = agentTalk(req);

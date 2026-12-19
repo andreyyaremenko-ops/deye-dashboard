@@ -27,7 +27,9 @@ export const api = {
 };
 
 import type { AiProvider, AssistantHttpTool, AssistantInput } from "@deye/shared/assistant";
-export type AssistantRow = Omit<AssistantInput, "tools"> & { id: string; tools: (AssistantHttpTool & { hasAuth?: boolean })[]; usedTodayS?: number; lastAt?: string | null; lastError?: string | null };
+export type AssistantRow = Omit<AssistantInput, "tools"> & { id: string; tools: (AssistantHttpTool & { hasAuth?: boolean })[]; usedTodayS?: number; lastAt?: string | null; lastError?: string | null;
+  cost?: { todayMicros: number; monthMicros: number; monthPricedS: number; monthTalks: number } };
+export interface AssistantTalk { id: string; assistantId: string; startedAt: string; seconds: number; reason: string | null; model: string | null; costMicros: number | null }
 export interface AiKey { provider: AiProvider; hint: string | null; updatedAt: string | null }
 export interface Me { user: { id: string; email: string; name: string; isSuperadmin: boolean }; orgs: OrgSummary[] }
 export interface OrgSummary { id: string; name: string; planId: string; role: OrgRole }

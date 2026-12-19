@@ -16,15 +16,16 @@ export function scenesOf(cfg: ScreenConfig | undefined | null): Scene[] {
  * інакше після durationS — на наступну. Одна дозволена сцена -> просто стоїть.
  * Пульт (стрілки ←/→, CH+/CH−) гортає дозволені сцени по колу; після цього сцена знову стоїть свій durationS.
  */
-export function useActiveScene(cfg: ScreenConfig | undefined | null, outage: boolean): Scene | null {
+export function useActiveScene(cfg: ScreenConfig | undefined | null, outage: boolean, hold = false): Scene | null {
   const scenes = scenesOf(cfg);
   const [id, setId] = useState<string | null>(null);
-  const ref = useRef({ scenes, outage, mode: cfg?.rotation ?? "sequence", id, since: Date.now() });
-  ref.current.scenes = scenes; ref.current.outage = outage; ref.current.mode = cfg?.rotation ?? "sequence";
+  const ref = useRef({ scenes, outage, hold, mode: cfg?.rotation ?? "sequence", id, since: Date.now() });
+  ref.current.scenes = scenes; ref.current.outage = outage; ref.current.hold = hold; ref.current.mode = cfg?.rotation ?? "sequence";
 
   useEffect(() => {
     const tick = () => {
       const r = ref.current;
+      if (r.hold && r.id) { r.since = Date.now(); return; }       // розмова з асистентом: ротація стоїть, потім сцена знову має свій час
       const el = eligibleScenes(r.scenes, new Date(), r.outage);
       if (!el.length) return;
       const cur = el.find((s) => s.id === r.id);
@@ -37,6 +38,7 @@ export function useActiveScene(cfg: ScreenConfig | undefined | null, outage: boo
     };
     const step = (dir: 1 | -1) => {
       const r = ref.current;
+      if (r.hold) return false;
       const el = eligibleScenes(r.scenes, new Date(), r.outage);
       if (el.length < 2) return false;
       const nxt = stepScene(el, r.id, dir);

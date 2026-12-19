@@ -10,7 +10,7 @@ import type { Room } from "livekit-client";
 import lkUrl from "../node_modules/livekit-client/dist/livekit-client.umd.js?url";
 import { ASSISTANT_GUEST, ASSISTANT_LEVEL_TOPIC, ASSISTANT_PALETTES, ASSISTANT_TV_SOUND, type AssistantScreenInfo, type AssistantScreenMsg } from "@deye/shared/assistant";
 import { chimesReady, context } from "./chime.ts";
-import { ASSISTANT_EVENT } from "./live.ts";
+import { ASSISTANT_EVENT, ASSISTANT_SYNC } from "./live.ts";
 import { LIVE_AUDIO } from "./live.tsx";
 
 type Lk = typeof import("livekit-client");
@@ -50,9 +50,10 @@ export function AssistantWidget({ cls, token, props, volume = 0.8 }: { cls: stri
       const next = (s: number) => { timer = window.setTimeout(load, s * 1000); };
       fetch(`/api/public/screens/${encodeURIComponent(token)}/assistant/${encodeURIComponent(id)}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-        .then((j: AssistantScreenInfo) => { if (alive && n === seq) { setInfo(j); next(Math.max(5, j.refreshS)); } })
+        .then((j: AssistantScreenInfo) => { if (alive && n === seq) { setInfo(j); sync(j); next(Math.max(5, j.refreshS)); } })
         .catch(() => { if (alive && n === seq) { setInfo(null); next(30); } });
     };
+    const sync = (j: AssistantScreenInfo) => dispatchEvent(new CustomEvent<AssistantScreenMsg>(ASSISTANT_SYNC, { detail: { type: "assistant", assistantId: id, live: j.state === "live", show: j.room?.show ?? [] } }));
     const on = (e: Event) => { if ((e as CustomEvent<AssistantScreenMsg>).detail.assistantId === id) load(); };
     addEventListener(ASSISTANT_EVENT, on);
     load();
@@ -130,12 +131,12 @@ export function AssistantWidget({ cls, token, props, volume = 0.8 }: { cls: stri
     m(); const t = window.setTimeout(m, 500);
     addEventListener("resize", m);
     return () => { clearTimeout(t); removeEventListener("resize", m); };
-  }, []);
+  }, [props.stage]);       // сцена розмови міняє розмір віджета без перемонтування
 
   const status = !id ? "Виберіть асистента в налаштуваннях" : shown === "off" ? (info ? "Асистент зараз недоступний" : "") : shown === "connecting" ? "Зʼєдную…" : shown === "listening" ? "Слухаю…" : shown === "thinking" ? "Думаю…" : "";
   const tail = text.length > 240 ? `…${text.slice(text.indexOf(" ", text.length - 230) + 1)}` : text;
 
-  return <div ref={box} class={`${cls} w-assistant${wide ? " as-wide" : ""} as-${shown}${props.card === false ? " menu-plain" : ""}`}>
+  return <div ref={box} class={`${cls} w-assistant${wide ? " as-wide" : ""}${props.stage ? " as-stage" : ""} as-${shown}${props.card === false ? " menu-plain" : ""}`}>
     <Orb pulse={pulse.current} colors={palette.colors} />
     <div class="as-side">
       {info?.name && <div class="as-name">{info.name}</div>}

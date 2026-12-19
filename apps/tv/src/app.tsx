@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { AVATAR_EVENT, startLive, TEST_ALERT_EVENT, TG_MESSAGE_EVENT, type LiveStore } from "./live.ts";
+import { ASSISTANT_EVENT, ASSISTANT_SYNC, AVATAR_EVENT, startLive, TEST_ALERT_EVENT, TG_MESSAGE_EVENT, type LiveStore } from "./live.ts";
 import type { AvatarScreenMsg } from "@deye/shared/avatar";
 import { avatarVoiceInStream } from "./avatar.tsx";
 import { Widget } from "./widgets.tsx";
@@ -20,6 +20,7 @@ import { playUrl, playVoice, preloadVoices, voiceClips } from "./voice.ts";
 const ALERT_PRIORITY: AlertKind[] = ["air_alert", "air_clear", "grid_down", "soc_low", "grid_up", "pv_high"];
 const TOAST_MS = 20_000;
 import { VIDEO_CONFLICT } from "./camera.tsx";
+import { fitCell, talkLayout, type AssistantScreenMsg, type TalkSlot } from "@deye/shared/assistant";
 import { LIVE_AUDIO, LIVE_DUCK } from "./live.tsx";
 
 function tokenFromUrl(): string | null {
@@ -66,7 +67,17 @@ export function App() {
 
   // сцени: відключення світла на будь-якому пристрої екрана закріплює сцену з позначкою «при відключенні»
   const outage = !!live?.screen && live.screen.deviceIds.some((id) => { const st = live.states.get(id); return !!st && !st.stale && gridDown(st.metrics); });
-  const scene = useActiveScene(live?.screen?.config, outage);
+  // розмова з голосовим асистентом: ротація стоїть, а на екрані — сцена розмови (talkLayout)
+  const [talk, setTalk] = useState<{ assistantId: string; show: string[] } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const m = (e as CustomEvent<AssistantScreenMsg>).detail;
+      setTalk((t) => (m.live ? { assistantId: m.assistantId, show: m.show ?? [] } : t?.assistantId === m.assistantId ? null : t));
+    };
+    addEventListener(ASSISTANT_EVENT, on); addEventListener(ASSISTANT_SYNC, on);
+    return () => { removeEventListener(ASSISTANT_EVENT, on); removeEventListener(ASSISTANT_SYNC, on); };
+  }, []);
+  const scene = useActiveScene(live?.screen?.config, outage, !!talk);
 
   const radioUrl = live?.screen?.config.radioUrl ?? null;
   const radioVolume = live?.screen?.config.radioVolume ?? 0.6;
@@ -293,7 +304,9 @@ export function App() {
   const image = isImage && best && !lite ? media(best) : null;   // фото-фон: нерухомий кадр, радіо не заважає
   const mode = screen.config.tvVideo ?? "auto";
   // камера чи пряма трансляція в сцені — теж медіаелемент, і вона важливіша за рухомий фон
-  const hasCamera = scene.widgets.some((w) => (w.type === "camera" && Array.isArray(w.props?.cameras) && w.props.cameras.length > 0) || (w.type === "live" && !!w.props?.pathId));
+  const slots: TalkSlot[] = talk ? talkLayout(scene, scenesOf(screen.config), talk)
+    : scene.widgets.map((w) => ({ w, x: w.x, y: w.y, width: w.w, height: w.h, scale: 1 }));
+  const hasCamera = slots.some(({ w }) => (w.type === "camera" && Array.isArray(w.props?.cameras) && w.props.cameras.length > 0) || (w.type === "live" && !!w.props?.pathId));
   // радіо/камера + відео на ТБ з одним медіаелементом -> кадр замість відео; вручну можна примусити будь-який режим
   const posterOnly = ((!!radioUrl && !native) || hasCamera) && (mode === "poster" || (mode === "auto" && singleMedia));
   const src = !lite && !posterOnly && video ? media(video) : null;
@@ -304,12 +317,12 @@ export function App() {
     {/* однаковий фон у сусідніх сцен не перезапускається: Background тримається за src */}
     <Background src={src} image={image} poster={!lite ? preview : null} />
     <div class="scene" key={scene.id}>
-      {scene.widgets.map((w) => (
-        <div key={w.id} class="slot" style={{ left: `${w.x}%`, top: `${w.y}%`, width: `${w.w}%`, height: `${w.h}%` }}>
+      {slots.map(({ w, ...s }) => (
+        <Slot key={w.id} s={s}>
           <Widget type={w.type} volume={alertVolume} state={w.deviceId ? live.states.get(w.deviceId) : undefined} props={w.type === "text" || w.type === "menu" ? { ...w.props, theme: scene.theme } : w.props} token={token} deviceId={w.deviceId}
             device={screen.devices?.find((d) => d.id === w.deviceId)} socHistory={w.deviceId ? live.socHistory.get(w.deviceId) : undefined}
             feeds={live.feeds} menus={screen.menus} hasLocation={!!screen.location} outageSince={w.deviceId ? live.outageSince.get(w.deviceId) : undefined} radioUrl={radioUrl} />
-        </div>
+        </Slot>
       ))}
     </div>
     {overlay && <AlertOverlay feed={live.feeds.alert} />}
@@ -326,4 +339,23 @@ export function App() {
 }
 
 // і на заглушці меню OK лишається: зависле «Завантаження…» чи порожній екран теж можна відв'язати
+/** Місце віджета на сцені. Показане асистентом (cell) збільшується до свого місця: картка буває вищою за задану, тому міряємо. */
+function Slot({ s, children }: { s: Omit<TalkSlot, "w">; children: preact.ComponentChildren }) {
+  const el = useRef<HTMLDivElement>(null);
+  const [h, setH] = useState(0);
+  const cell = s.cell;
+  useEffect(() => {
+    if (!cell) return;
+    const m = () => {
+      const e = el.current, p = e?.offsetParent as HTMLElement | null, c = e?.firstElementChild as HTMLElement | null;
+      if (c && p?.offsetHeight) setH(Math.max(c.offsetHeight, c.scrollHeight) / p.offsetHeight * 100);
+    };
+    m();
+    const t = window.setInterval(m, 1000);       // вміст дозавантажується (меню, погода, графік)
+    return () => clearInterval(t);
+  }, [!!cell]);
+  const f = cell ? fitCell(cell, s.width, Math.max(s.height, h)) : s;
+  return <div ref={el} class="slot" style={{ left: `${f.x}%`, top: `${f.y}%`, width: `${s.width}%`, height: `${s.height}%`, transform: cell ? `scale(${f.scale})` : "", transformOrigin: "0 0" }}>{children}</div>;
+}
+
 const Msg = ({ children }: { children: preact.ComponentChildren }) => <div class="screen theme-dark"><GradientBackground /><div class="msg">{children}</div><TvMenu /></div>;

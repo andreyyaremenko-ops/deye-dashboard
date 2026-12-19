@@ -7,7 +7,7 @@ import {
   pgTable, pgEnum, text, uuid, jsonb, timestamp, boolean, integer, bigint,
   doublePrecision, customType, primaryKey, index, uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { AssistantInput } from "@deye/shared/assistant";
+import type { AssistantInput, AssistantUsage } from "@deye/shared/assistant";
 import type { PlanLimits, PowerCondition, PowerTarget, ScreenConfig } from "@deye/shared";
 import type { RegisterField, RegisterMap } from "@deye/register-maps";
 
@@ -280,6 +280,9 @@ export const assistantSessions = pgTable("assistant_sessions", {
   seconds: integer("seconds").notNull().default(0),
   reason: text("reason"),
   error: text("error"),
+  model: text("model"),
+  usage: jsonb("usage").$type<AssistantUsage>(),
+  costMicros: bigint("cost_micros", { mode: "number" }),        // мільйонні долара; null — невідома
 }, (t) => [index("assistant_sessions_idx").on(t.assistantId, t.startedAt)]);
 
 /**

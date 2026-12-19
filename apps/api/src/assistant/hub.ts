@@ -7,7 +7,7 @@ import { randomToken } from "../lib/crypto.ts";
 
 interface Place { screenId: string; assistantId: string; orgId: string }
 export interface Ticket extends Place { ticket: string; issuedAt: number }
-export interface Talk extends Place { sid: string; rowId: string; startedAt: number; maxS: number; staffCalls: number }
+export interface Talk extends Place { sid: string; rowId: string; startedAt: number; maxS: number; staffCalls: number; show: string[] }
 const at = (p: { screenId: string; assistantId: string }) => `${p.screenId}:${p.assistantId}`;
 
 export class AssistantHub {
@@ -15,6 +15,7 @@ export class AssistantHub {
   private current = new Map<string, string>();     // місце -> квиток на QR
   private talks = new Map<string, Talk>();
   private byPlace = new Map<string, string>();     // місце -> sid ("" — місце зайнято, розмова саме створюється)
+  private ended = new Map<string, { rowId: string; at: number }>();   // щойно завершені: агент ще дошле токени
   private timer: ReturnType<typeof setInterval>;
   private readonly now: () => number;
   private readonly onExpire: (t: Talk) => void;
@@ -43,21 +44,24 @@ export class AssistantHub {
   }
   release(p: Place) { if (this.byPlace.get(at(p)) === "") this.byPlace.delete(at(p)); }
   start(p: Place, rowId: string, maxS: number): Talk {
-    const talk: Talk = { screenId: p.screenId, assistantId: p.assistantId, orgId: p.orgId, sid: `as-${randomToken(15)}`, rowId, startedAt: this.now(), maxS, staffCalls: 0 };
+    const talk: Talk = { screenId: p.screenId, assistantId: p.assistantId, orgId: p.orgId, sid: `as-${randomToken(15)}`, rowId, startedAt: this.now(), maxS, staffCalls: 0, show: [] };
     this.talks.set(talk.sid, talk); this.byPlace.set(at(p), talk.sid);
     return talk;
   }
   talk(sid: string) { return this.talks.get(sid) ?? null; }
+  /** Рядок розмови для обліку: і під час неї, і хвилину після. */
+  rowOf(sid: string) { return this.talks.get(sid)?.rowId ?? this.ended.get(sid)?.rowId ?? null; }
   active(p: { screenId: string; assistantId: string }) { return this.talks.get(this.byPlace.get(at(p)) ?? "") ?? null; }
   end(sid: string): Talk | null {
     const t = this.talks.get(sid);
     if (!t) return null;
-    this.talks.delete(sid);
+    this.talks.delete(sid); this.ended.set(sid, { rowId: t.rowId, at: this.now() });
     if (this.byPlace.get(at(t)) === sid) this.byPlace.delete(at(t));
     return t;
   }
   /** Запас 15 с: зазвичай агент прощається й закриває розмову сам, це на випадок, якщо він зник. */
   sweep() {
+    for (const [k, e] of this.ended) if (this.now() - e.at > 60_000) this.ended.delete(k);
     for (const [k, t] of this.tickets) if (!this.peek(k)) { this.tickets.delete(k); if (this.current.get(at(t)) === k) this.current.delete(at(t)); }
     for (const t of [...this.talks.values()]) if (this.now() - t.startedAt > (t.maxS + 15) * 1000) this.onExpire(t);
   }

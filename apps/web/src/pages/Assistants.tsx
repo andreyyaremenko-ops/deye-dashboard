@@ -1,13 +1,16 @@
 /** Голосові асистенти: ключі AI, промпт, тули, голос. Показує їх віджет «Голосовий асистент» на екрані. */
 import { useEffect, useState } from "react";
 import { ASSISTANT_BUILTINS, ASSISTANT_PROVIDERS, ASSISTANT_TEMPLATES, assistantInputSchema, type AiProvider, type AssistantBuiltin, type AssistantHttpTool } from "@deye/shared/assistant";
-import { api, type AiKey, type AssistantRow, type Org } from "../api.ts";
-import { ago, Btn, Card, ErrorBox, Field, useAction } from "../components/ui.tsx";
+import { api, type AiKey, type AssistantRow, type AssistantTalk, type Org } from "../api.ts";
+import { ago, Btn, Card, ErrorBox, Field, fmtDate, useAction } from "../components/ui.tsx";
 
 const blank = (provider: AiProvider): Draft => ({
   name: "Асистент", provider, model: ASSISTANT_PROVIDERS[provider].models[0]![0], voice: ASSISTANT_PROVIDERS[provider].voices[0]![0],
   prompt: "", greeting: "", builtins: [], tools: [], sound: "tv", maxMinutes: 5, dailyMinutes: 60, enabled: true,
 });
+const REASON: Record<string, string> = { guest: "гість завершив", done: "попрощались", silence: "гість мовчав", limit: "вийшов час", error: "збій" };
+/** Центи важливі: коротка розмова коштує копійки, і «$0.00» ввело б в оману. */
+const usd = (micros: number) => { const v = micros / 1e6; return `$${v.toFixed(v !== 0 && v < 0.1 ? 3 : 2)}`; };
 type Tool = AssistantHttpTool & { hasAuth?: boolean };
 type Draft = Omit<AssistantRow, "id"> & { id?: string };
 
@@ -15,11 +18,12 @@ export function Assistants({ org }: { org: Org }) {
   const isAdmin = org.role !== "staff";
   const [keys, setKeys] = useState<AiKey[]>([]);
   const [items, setItems] = useState<AssistantRow[] | null>(null);
+  const [recent, setRecent] = useState<AssistantTalk[]>([]);
   const [configured, setConfigured] = useState(true);
   const [edit, setEdit] = useState<Draft | null>(null);
   const load = async () => {
-    const [k, a] = await Promise.all([api.get<AiKey[]>(`/api/orgs/${org.id}/ai-keys`), api.get<{ configured: boolean; items: AssistantRow[] }>(`/api/orgs/${org.id}/assistants`)]);
-    setKeys(k); setItems(a.items); setConfigured(a.configured);
+    const [k, a] = await Promise.all([api.get<AiKey[]>(`/api/orgs/${org.id}/ai-keys`), api.get<{ configured: boolean; items: AssistantRow[]; recent: AssistantTalk[] }>(`/api/orgs/${org.id}/assistants`)]);
+    setKeys(k); setItems(a.items); setRecent(a.recent); setConfigured(a.configured);
   };
   const first = useAction(load);
   useEffect(() => { setEdit(null); if (isAdmin) void first.run(undefined); }, [org.id, isAdmin]);
@@ -40,16 +44,31 @@ export function Assistants({ org }: { org: Org }) {
         {!configured && <div className="error">Сервер розмов (LiveKit) не налаштовано — асистенти не працюватимуть.</div>}
         <ErrorBox err={first.err ?? del.err} />
         {items === null ? <p className="muted">Завантаження…</p> : items.length === 0 ? <div className="empty">Ще немає асистентів.</div>
-          : <table className="tbl"><thead><tr><th>Назва</th><th>Модель</th><th>Сьогодні</th><th /></tr></thead><tbody>
+          : <table className="tbl"><thead><tr><th>Назва</th><th>Модель</th><th>Сьогодні</th><th>Вартість</th><th /></tr></thead><tbody>
             {items.map((a) => <tr key={a.id}>
               <td data-l="Назва"><b>{a.name}</b>{!a.enabled && <span className="muted small"> · вимкнений</span>}
                 {a.enabled && !hasKey(a.provider) && <div className="error small">немає ключа {ASSISTANT_PROVIDERS[a.provider].label}</div>}
                 {a.lastError && <div className="error small">Остання розмова: {a.lastError}</div>}</td>
               <td data-l="Модель" className="small">{a.model}<div className="muted small">голос {a.voice}</div></td>
               <td data-l="Сьогодні" className="small">{Math.ceil((a.usedTodayS ?? 0) / 60)} з {a.dailyMinutes} хв{a.lastAt && <div className="muted small">остання {ago(a.lastAt)}</div>}</td>
+              <td data-l="Вартість" className="small">{a.cost && <><b>{usd(a.cost.monthMicros)}</b> за місяць
+                <div className="muted small">сьогодні {usd(a.cost.todayMicros)} · розмов {a.cost.monthTalks}{a.cost.monthPricedS >= 30 && ` · ≈ ${usd(a.cost.monthMicros / a.cost.monthPricedS * 60)} за хв`}</div></>}</td>
               <td className="actions"><Btn kind="ghost" onClick={() => setEdit(a)}>Змінити</Btn><Btn kind="ghost" onClick={() => del.run(a)}>Видалити</Btn></td>
             </tr>)}
           </tbody></table>}
+        {recent.length > 0 && <>
+          <h4>Останні розмови</h4>
+          <table className="tbl small"><thead><tr><th>Коли</th><th>Асистент</th><th>Тривалість</th><th>Завершення</th><th>Вартість</th></tr></thead><tbody>
+            {recent.map((t) => <tr key={t.id}>
+              <td data-l="Коли">{fmtDate(t.startedAt)}</td>
+              <td data-l="Асистент">{items?.find((a) => a.id === t.assistantId)?.name}<span className="muted"> · {t.model ?? "—"}</span></td>
+              <td data-l="Тривалість">{Math.floor(t.seconds / 60)}:{String(t.seconds % 60).padStart(2, "0")}</td>
+              <td data-l="Завершення">{t.reason ? REASON[t.reason] ?? t.reason : "триває"}</td>
+              <td data-l="Вартість">{t.costMicros === null ? <span className="muted">невідома</span> : usd(t.costMicros)}</td>
+            </tr>)}
+          </tbody></table>
+          <p className="muted small">Вартість — розрахунок за токенами розмови й цінами сервісу на 19.12.2026 (xAI — за хвилинами). Точний рахунок — у кабінеті OpenAI чи xAI. Розмови, що були до появи обліку, без вартості.</p>
+        </>}
       </Card>}
   </>;
 }

@@ -2,8 +2,8 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import {
-  ASSISTANT_BUILTINS, ASSISTANT_PROVIDERS, aiProviders,
-  type AiProvider, type AssistantAgentConfig, type AssistantInput,
+  ASSISTANT_BUILTINS, ASSISTANT_PROVIDERS, ASSISTANT_SHOW_MAX, aiProviders, assistantCostMicros,
+  type AiProvider, type AssistantAgentConfig, type AssistantInput, type AssistantUsage,
 } from "@deye/shared/assistant";
 import type { AvatarVenue } from "@deye/shared/avatar";
 import { aiKeys, assistants, assistantSessions } from "../db/schema.ts";
@@ -37,7 +37,7 @@ export async function list(db: Db, orgId: string) {
   return Promise.all(rows.map(async (r) => {
     const [last] = await db.select({ startedAt: assistantSessions.startedAt, error: assistantSessions.error }).from(assistantSessions)
       .where(eq(assistantSessions.assistantId, r.id)).orderBy(desc(assistantSessions.startedAt)).limit(1);
-    return { ...publicRow(r), usedTodayS: await usedToday(db, r.id), lastAt: last?.startedAt ?? null, lastError: last?.error ?? null };
+    return { ...publicRow(r), usedTodayS: await usedToday(db, r.id), cost: await costs(db, r.id), lastAt: last?.startedAt ?? null, lastError: last?.error ?? null };
   }));
 }
 export async function get(db: Db, id: string): Promise<Row | null> {
@@ -63,17 +63,50 @@ export async function remove(db: Db, orgId: string, id: string) {
   await db.delete(assistants).where(and(eq(assistants.id, id), eq(assistants.orgId, orgId)));
 }
 
+/** Початок доби чи місяця за Києвом. */
+const since = (unit: "day" | "month") => sql`(date_trunc('${sql.raw(unit)}', now() at time zone 'Europe/Kyiv') at time zone 'Europe/Kyiv')`;
+
+/** Вартість за день і місяць; seconds — лише розмови з відомою вартістю, щоб середня ціна хвилини була чесна. */
+async function costs(db: Db, assistantId: string) {
+  const [r] = await db.select({
+    today: sql<string>`coalesce(sum(${assistantSessions.costMicros}) filter (where ${assistantSessions.startedAt} >= ${since("day")}), 0)`,
+    month: sql<string>`coalesce(sum(${assistantSessions.costMicros}), 0)`,
+    seconds: sql<string>`coalesce(sum(${assistantSessions.seconds}) filter (where ${assistantSessions.costMicros} is not null), 0)`,
+    talks: sql<string>`count(*)`,
+  }).from(assistantSessions).where(and(eq(assistantSessions.assistantId, assistantId), gte(assistantSessions.startedAt, since("month"))));
+  return { todayMicros: Number(r!.today), monthMicros: Number(r!.month), monthPricedS: Number(r!.seconds), monthTalks: Number(r!.talks) };
+}
+export async function recentTalks(db: Db, orgId: string) {
+  return db.select({ id: assistantSessions.id, assistantId: assistantSessions.assistantId, startedAt: assistantSessions.startedAt, seconds: assistantSessions.seconds,
+    reason: assistantSessions.reason, model: assistantSessions.model, costMicros: assistantSessions.costMicros })
+    .from(assistantSessions).innerJoin(assistants, eq(assistants.id, assistantSessions.assistantId))
+    .where(eq(assistants.orgId, orgId)).orderBy(desc(assistantSessions.startedAt)).limit(15);
+}
+
 export async function usedToday(db: Db, assistantId: string): Promise<number> {
-  const day = sql`(date_trunc('day', now() at time zone 'Europe/Kyiv') at time zone 'Europe/Kyiv')`;
+  const day = since("day");
   const [r] = await db.select({ s: sql<string>`coalesce(sum(${assistantSessions.seconds}), 0)` }).from(assistantSessions)
     .where(and(eq(assistantSessions.assistantId, assistantId), gte(assistantSessions.startedAt, day)));
   return Number(r!.s);
 }
-export async function openSession(db: Db, assistantId: string) {
-  return (await db.insert(assistantSessions).values({ assistantId }).returning({ id: assistantSessions.id }))[0]!.id;
+export async function openSession(db: Db, assistantId: string, model: string) {
+  return (await db.insert(assistantSessions).values({ assistantId, model }).returning({ id: assistantSessions.id }))[0]!.id;
 }
 export async function closeSession(db: Db, rowId: string, seconds: number, reason: string, error: string | null) {
   await db.update(assistantSessions).set({ endedAt: new Date(), seconds, reason: reason.slice(0, 60), error: error?.slice(0, 300) ?? null }).where(eq(assistantSessions.id, rowId));
+  await recost(db, rowId);
+}
+/** Токени накопичувальні: запит, що прийшов не по черзі, не має зменшити вже записане. */
+export async function saveUsage(db: Db, rowId: string, usage: AssistantUsage) {
+  const [r] = await db.select({ usage: assistantSessions.usage }).from(assistantSessions).where(eq(assistantSessions.id, rowId));
+  const old = r?.usage;
+  const max = Object.fromEntries((Object.keys(usage) as (keyof AssistantUsage)[]).map((k) => [k, Math.max(usage[k], old?.[k] ?? 0)])) as AssistantUsage;
+  await db.update(assistantSessions).set({ usage: max }).where(eq(assistantSessions.id, rowId));
+  await recost(db, rowId);
+}
+async function recost(db: Db, rowId: string) {
+  const [r] = await db.select().from(assistantSessions).where(eq(assistantSessions.id, rowId));
+  if (r?.model) await db.update(assistantSessions).set({ costMicros: assistantCostMicros(r.model, r.usage, r.seconds) }).where(eq(assistantSessions.id, rowId));
 }
 
 export function instructions(c: AssistantInput, screen: { name: string; place: string | null }, now = new Date()): string {
@@ -92,11 +125,14 @@ export function instructions(c: AssistantInput, screen: { name: string; place: s
   ].join("\n");
 }
 
-export function agentTools(c: AssistantInput): AssistantAgentConfig["tools"] {
+export function agentTools(c: AssistantInput, showables: { id: string; label: string }[] = []): AssistantAgentConfig["tools"] {
   const obj = (properties: Record<string, unknown>, required: string[]) => ({ type: "object", properties, required, additionalProperties: false });
   return [
-    ...c.builtins.map((b) => ({ name: b as string, description: ASSISTANT_BUILTINS[b].description,
-      parameters: b === "notify_staff" ? obj({ message: { type: "string", description: "Що передати персоналу: хто, чого хоче, контакт" } }, ["message"]) : obj({}, []) })),
+    // показувати нема чого — і тула немає, щоб модель не обіцяла
+    ...c.builtins.filter((b) => b !== "show_on_screen" || showables.length).map((b) => ({ name: b as string,
+      description: b === "show_on_screen" ? `${ASSISTANT_BUILTINS[b].description}\nДоступне (id — що це):\n${showables.map((s) => `${s.id} — ${s.label}`).join("\n")}` : ASSISTANT_BUILTINS[b].description,
+      parameters: b === "show_on_screen" ? obj({ items: { type: "array", maxItems: ASSISTANT_SHOW_MAX, items: { type: "string", enum: showables.map((s) => s.id) }, description: "id зі списку, зазвичай один; [] — прибрати з екрана" } }, ["items"])
+        : b === "notify_staff" ? obj({ message: { type: "string", description: "Що передати персоналу: хто, чого хоче, контакт" } }, ["message"]) : obj({}, []) })),
     ...c.tools.map((t) => ({ name: t.name, description: t.description,
       parameters: obj(Object.fromEntries(t.params.map((p) => [p.name, { type: p.type, description: p.description }])), t.params.filter((p) => p.required).map((p) => p.name)) })),
   ];

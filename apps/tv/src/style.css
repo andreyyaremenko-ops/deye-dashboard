@@ -580,3 +580,5 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; co
 .as-wide .as-orb { flex: 1 1 50%; height: 100%; }
 .as-wide .as-side { flex: 1 1 50%; max-height: 100%; }
 .as-wide .as-qr .qr-box { width: 14vw; height: 14vw; }
+/* сцена розмови: асистент на весь екран */
+.as-stage .as-name { font-size: 2.2vw; } .as-stage .as-text { font-size: 2.6vw; max-width: 46vw; } .as-stage .as-status { font-size: 2vw; }

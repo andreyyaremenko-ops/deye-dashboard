@@ -5,7 +5,7 @@ import { AssistantHub } from "../src/assistant/hub.ts";
 import { callHttpTool, cleanArgs, isPublicIp } from "../src/assistant/tools.ts";
 import { livekitOps } from "../src/assistant/livekit.ts";
 import { assistantSessions, telegramLinks } from "../src/db/schema.ts";
-import { assistantInputSchema, type AssistantHttpTool } from "@deye/shared/assistant";
+import { assistantCostMicros, assistantInputSchema, ASSISTANT_PRICING, ASSISTANT_PROVIDERS, type AssistantHttpTool } from "@deye/shared/assistant";
 
 const SECRET = "assistant-internal-secret-0123456789";
 const opened: string[] = [], closed: string[] = [], tg: { to: number; text: string }[] = [], toolCalls: { tool: AssistantHttpTool; args: unknown }[] = [];
@@ -28,7 +28,7 @@ afterAll(() => t.close());
 
 const KEY = "sk-test-0123456789abcdefghijWXYZ";
 const tool = { name: "check_slots", description: "Вільні години", method: "GET", url: "https://crm.example.com/slots", params: [{ name: "date", type: "string", description: "", required: true }], auth: "Bearer crm-secret" };
-const body = { name: "Рецепція", provider: "openai", model: "gpt-realtime-2.1", voice: "marin", prompt: "Години: 9–18", greeting: "Вітаю!", builtins: ["get_menu", "notify_staff"], tools: [tool], sound: "tv", maxMinutes: 5, dailyMinutes: 10, enabled: true };
+const body = { name: "Рецепція", provider: "openai", model: "gpt-realtime-2.1", voice: "marin", prompt: "Години: 9–18", greeting: "Вітаю!", builtins: ["get_menu", "notify_staff", "show_on_screen"], tools: [tool], sound: "tv", maxMinutes: 5, dailyMinutes: 10, enabled: true };
 
 describe("голосовий асистент", () => {
   let owner: ReturnType<typeof api>, orgId: string, id: string, token: string, screenId: string;
@@ -76,7 +76,10 @@ describe("голосовий асистент", () => {
   });
 
   it("QR -> розмова: квиток одноразовий, друга людина чекає, ТБ отримує кімнату", async () => {
-    const s = await owner.post(`/api/orgs/${orgId}/screens`, { name: "Хол", config: { backgroundId: null, radioUrl: null, theme: "dark", widgets: [{ id: "a", type: "assistant", x: 0, y: 0, w: 30, h: 60, props: { assistantId: id } }] } });
+    const s = await owner.post(`/api/orgs/${orgId}/screens`, { name: "Хол", config: { backgroundId: null, radioUrl: null, theme: "dark", widgets: [], scenes: [
+      { id: "s1", widgets: [{ id: "a", type: "assistant", x: 0, y: 0, w: 30, h: 60, props: { assistantId: id } }, { id: "map", type: "web", x: 0, y: 0, w: 30, h: 60, props: { url: "https://map.example.com", agentName: "Карта тривог" } }] },
+      { id: "s2", widgets: [{ id: "cam", type: "camera", x: 0, y: 0, w: 30, h: 60, props: { cameras: ["c1", "c2"], names: ["Зал", "Двір"] } }] },
+      { id: "s3", enabled: false, widgets: [{ id: "off-hidden", type: "web", x: 0, y: 0, w: 30, h: 60, props: { url: "https://secret.example.com" } }, { id: "off-named", type: "battery", x: 0, y: 0, w: 30, h: 60, props: { agentName: "Батареї" } }] }] } });
     token = s.json().viewToken; screenId = s.json().id;
     const x = await ticket();
     expect((await pub(`/api/public/assistant/tickets/${x}`)).json()).toMatchObject({ name: "Рецепція", sound: "tv" });
@@ -95,12 +98,22 @@ describe("голосовий асистент", () => {
     const cfg = (await internal(sid)).json();
     expect(cfg).toMatchObject({ provider: "openai", apiKey: KEY, voice: "marin" });
     expect(cfg.instructions).toContain("Години: 9–18");
-    expect(cfg.tools.map((z: any) => z.name)).toEqual(["get_menu", "notify_staff", "check_slots"]);
+    expect(cfg.tools.map((z: any) => z.name)).toEqual(["get_menu", "notify_staff", "show_on_screen", "check_slots"]);
+    const show = cfg.tools.find((z: any) => z.name === "show_on_screen");
+    expect(show.parameters.properties.items.items.enum).toEqual(["map", "cam", "cam#0", "cam#1", "off-named"]);
+    expect(show.description).toContain("map — Карта тривог");
+    expect(show.description).not.toContain("secret");
     expect(JSON.stringify(cfg)).not.toContain("crm-secret");
 
     const call = async (name: string, args = {}) => (await internal(sid, "/tool", { name, args })).json().result as string;
     expect(await call("get_menu")).toMatch(/меню немає/);
     expect(await call("get_station")).toMatch(/такого тула немає/);      // не ввімкнений у налаштуваннях
+    expect(await call("show_on_screen", { items: ["cam#1"] })).toBe("На екрані: Камера «Двір»");
+    expect(t.store.sentToScreens.at(-1)).toMatchObject({ msg: { live: true, show: ["cam#1"] } });
+    expect((await tv()).room.show).toEqual(["cam#1"]);
+    expect(await call("show_on_screen", { items: ["off-hidden"] })).toMatch(/немає/);
+    expect((await tv()).room.show).toEqual(["cam#1"]);
+    expect(await call("show_on_screen", { items: [] })).toBe("З екрана прибрано");
     expect(await call("check_slots", { date: "2026-12-20" })).toBe("вільно о 15:00");
     expect(toolCalls[0]!.tool.auth).toBe("Bearer crm-secret");
     expect(await call("notify_staff", { message: "Олена, 067…" })).toMatch(/не привʼязано/);
@@ -109,7 +122,17 @@ describe("голосовий асистент", () => {
     expect(await call("notify_staff", { message: "ще" })).toMatch(/кілька разів/);
     expect(tg).toHaveLength(3);
 
+    expect((await internal(sid, "/usage", { inputTextTokens: 1000 }, "wrong")).statusCode).toBe(401);
+    expect((await internal(sid, "/usage", { type: "llm_usage", inputTextTokens: 1000, inputCachedTextTokens: 500, inputAudioTokens: 1000, outputAudioTokens: 1000 })).statusCode).toBe(200);
     expect((await internal(sid, "/end", { reason: "done" })).statusCode).toBe(200);
+    // запізнілі токени після кінця ще враховуються, а менші за вже записані — ні
+    await internal(sid, "/usage", { inputTextTokens: 10, outputAudioTokens: 2000 });
+    const seen = (await owner.get(`/api/orgs/${orgId}/assistants`)).json();
+    const want = 500 * 4 + 500 * 0.4 + 1000 * 32 + 2000 * 64;
+    expect(seen.recent[0]).toMatchObject({ reason: "done", model: "gpt-realtime-2.1" });
+    expect(seen.recent[0].costMicros).toBeGreaterThanOrEqual(want);
+    expect(seen.recent[0].costMicros).toBeLessThan(want + 1000);       // + секунди розпізнавання
+    expect(seen.items[0].cost.monthMicros).toBe(seen.recent[0].costMicros);
     expect(closed).toContain(sid);
     expect((await internal(sid)).statusCode).toBe(404);
     expect((await tv()).state).toBe("ready");
@@ -135,6 +158,15 @@ describe("голосовий асистент", () => {
     const c = (await owner.post(`/api/orgs/${orgId}/assistants`, body)).json();
     expect((await pub(`/api/public/screens/${token}/assistant/${c.id}`)).statusCode).toBe(404);
   });
+});
+
+it("вартість: кеш дешевший, xAI — за хвилинами, невідома модель — null; ціна є для кожної моделі каталогу", () => {
+  const u = { inputTextTokens: 0, inputCachedTextTokens: 0, inputAudioTokens: 1_000_000, inputCachedAudioTokens: 1_000_000, outputTextTokens: 0, outputAudioTokens: 0 };
+  expect(assistantCostMicros("gpt-realtime-2.1", u, 0)).toBe(400_000);
+  expect(assistantCostMicros("gpt-realtime-2.1", null, 60)).toBeNull();
+  expect(assistantCostMicros("grok-voice-latest", null, 90)).toBe(120_000);
+  expect(assistantCostMicros("щось", u, 60)).toBeNull();
+  for (const p of Object.values(ASSISTANT_PROVIDERS)) for (const [m] of p.models) expect(ASSISTANT_PRICING[m], m).toBeDefined();
 });
 
 describe("хаб", () => {

@@ -38,10 +38,14 @@ export default defineAgent({
     const base = `/internal/assistant/sessions/${encodeURIComponent(sid)}`;
     let ended = false, error: string | null = null;
     const timers: NodeJS.Timeout[] = [];
+    // токени для обліку вартості: накопичені, тож достатньо, щоб дійшов останній запит
+    let usage: object | null = null, sending = Promise.resolve();
+    const report = () => { const u = usage; if (u) sending = sending.then(() => call(`${base}/usage`, u)).then(() => {}, () => {}); return sending; };
     const finish = async (reason: string) => {
       if (ended) return;
       ended = true;
       timers.forEach(clearTimeout);
+      await report();
       await call(`${base}/end`, { reason, error }).catch(() => {});     // API закриває кімнату для всіх
       ctx.shutdown(reason);
     };
@@ -84,6 +88,10 @@ export default defineAgent({
       session.on(EV.Error, (e) => {
         const err = e.error as { message?: string; error?: { message?: string } } | undefined;
         error = err?.error?.message ?? err?.message ?? String(e.error);
+      });
+      session.on(EV.SessionUsageUpdated, (e) => {
+        const llmUsage = e.usage.modelUsage.find((m) => m.type === "llm_usage");
+        if (llmUsage) { usage = llmUsage; void report(); }
       });
       session.on(EV.Close, (e) => { void finish(e.reason === voice.CloseReason.ERROR ? "error" : e.reason === voice.CloseReason.PARTICIPANT_DISCONNECTED ? "guest" : String(e.reason)); });
 

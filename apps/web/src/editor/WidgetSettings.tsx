@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { MENU_FONTS, MENU_FONT_SIZE, MENU_LOOKS, NEON_SIGN_FLICKER, NEON_SURFACES, menuStyle, neonSignStyle } from "@deye/shared/menu";
 import { VIZ_MODES, VIZ_SENS, VIZ_THEMES } from "@deye/shared/spectrum";
 import { OUTAGE_GROUPS, OUTAGE_REGIONS } from "@deye/shared/outages";
-import { ASSISTANT_PALETTES } from "@deye/shared/assistant";
+import { ASSISTANT_PALETTES, isShowable } from "@deye/shared/assistant";
 import type { AssistantRow, Device, LiveStream, MenuSummary, NvrCamera } from "../api.ts";
 import { Field } from "../components/ui.tsx";
 import { kindOf, type Widget } from "./widgetTypes.ts";
@@ -23,6 +23,8 @@ export function WidgetSettings({ widget, devices, menus = [], cameras = [], stre
         {devices.map((d) => <option key={d.id} value={d.id}>{d.name ?? d.id}</option>)}
       </select></Field>}
     {SETTINGS[widget.type]?.(ctx)}
+    {assistants.length > 0 && isShowable(widget.type) && <Field label="Назва для асистента (необовʼязково)">
+      <input value={String(p.agentName ?? "")} maxLength={80} placeholder={widget.type === "web" ? "Карта тривог" : "як гість це назве"} title="Голосовий асистент показує цей віджет на прохання гостя. З вимкнених сцен — лише віджети з такою назвою." onChange={(e) => ctx.set({ agentName: e.currentTarget.value })} /></Field>}
     <div className="row quad">
       <Field label="X %"><input type="number" value={widget.x} onChange={pos("x")} /></Field>
       <Field label="Y %"><input type="number" value={widget.y} onChange={pos("y")} /></Field>
@@ -138,10 +140,11 @@ const SETTINGS: Partial<Record<Widget["type"], (ctx: Ctx) => ReactNode>> = {
       <Text ctx={ctx} k="caption" label="Підпис під QR" placeholder="Скануйте й говоріть" />
       <div className="row small">
         <Select ctx={ctx} k="palette" label="Кольори анімації" fallback="aurora" options={ASSISTANT_PALETTES.map((x) => [x.id, x.label] as [string, string])} />
+        <Toggle ctx={ctx} k="takeover" label="Під час розмови" on="окрема сцена" off="сцена не міняється" />
         <Toggle ctx={ctx} k="subtitles" label="Текст відповіді" on="показувати" off="ні" />
         {Card(ctx)}
       </div>
-      <Hint>Гість сканує QR телефоном, дозволяє мікрофон і розмовляє; на екрані рухається анімація. Промпт, ключі, тули й звідки звучить голос — у розділі «Асистент». Слова гостя на екрані не показуються.</Hint>
+      <Hint>Гість сканує QR телефоном, дозволяє мікрофон і розмовляє; на екрані рухається анімація. Промпт, ключі, тули й звідки звучить голос — у розділі «Асистент». Слова гостя на екрані не показуються. Під час розмови сцени не гортаються. На прохання гостя асистент виводить поруч віджети цього екрана (тул «Показувати на екрані»): щоб мати їх під рукою, але не в ротації, складіть їх у вимкнену сцену й дайте «Назву для асистента».</Hint>
     </>;
   },
   avatar: (ctx) => <>

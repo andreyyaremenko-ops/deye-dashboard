@@ -16,6 +16,8 @@ export const TG_MESSAGE_EVENT = "sh:tg-message";
 export const AVATAR_EVENT = "sh:avatar";
 /** Розмова з голосовим асистентом почалась чи закінчилась (detail: AssistantScreenMsg). */
 export const ASSISTANT_EVENT = "sh:assistant";
+/** Те саме від самого віджета, коли він дізнався стан з API (ТБ увімкнули посеред розмови або WS пропустив подію). */
+export const ASSISTANT_SYNC = "sh:assistant-sync";
 
 const STALE_MS = 60_000;
 const WATCHDOG_MS = 90_000;
