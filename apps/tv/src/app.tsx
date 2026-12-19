@@ -262,17 +262,19 @@ export function App() {
     const t = window.setTimeout(() => setToast(null), toast.ms ?? TOAST_MS);
     return () => clearTimeout(t);
   }, [toast]);
+  // асистент говорить тим самим звуком: без дозволу його голос лишається в телефоні гостя
+  const needSound = alertSounds || !!live?.screen && scenesOf(live.screen.config).some((sc) => sc.widgets.some((w) => w.type === "assistant"));
   // звук сповіщень дозволений лише після кнопки пульта (у застосунку Android — одразу)
   useEffect(() => {
-    if (!alertSounds) { setSoundLocked(false); return; }
+    if (!needSound) { setSoundLocked(false); return; }
     unlockChimes();
-    preloadVoices();
+    if (alertSounds) preloadVoices();
     const check = () => setSoundLocked(!chimesReady());
     const t = window.setTimeout(check, 1000);
     const kick = () => { unlockChimes(); window.setTimeout(check, 300); };
     for (const ev of ["pointerdown", "touchstart", "keydown"]) addEventListener(ev, kick, true);
     return () => { clearTimeout(t); for (const ev of ["pointerdown", "touchstart", "keydown"]) removeEventListener(ev, kick, true); };
-  }, [alertSounds]);
+  }, [alertSounds, needSound]);
 
   if (isPairPage || !token) return <Pair />;
   if (live?.error && /не знайдено|перевипущене/.test(live.error)) { clearToken(); }
@@ -314,7 +316,7 @@ export function App() {
     {toast && <div class={`event-toast ev-${toast.kind}`}>{toast.text}</div>}
     {banner && <div class="tg-banner" key={banner.id}><div class="tg-from">✍️ {banner.from}</div><div class="tg-text">{banner.text}</div></div>}
     {srcUrl && !native && <audio ref={audio} preload="none" />}
-    {soundLocked && !needTap && <div class="unmute" onClick={() => { unlockChimes(); setSoundLocked(!chimesReady()); }}>🔔 Натисніть будь-яку кнопку, щоб увімкнути звукові сповіщення</div>}
+    {soundLocked && !needTap && <div class="unmute" onClick={() => { unlockChimes(); setSoundLocked(!chimesReady()); }}>🔔 Натисніть будь-яку кнопку, щоб увімкнути {alertSounds ? "звукові сповіщення" : "голос асистента"}</div>}
     {needTap && <div class="unmute" onClick={() => audio.current?.play().then(() => setNeedTap(false)).catch(() => {})}>🔇 Натисніть будь-яку кнопку, щоб увімкнути радіо</div>}
     {screen.branding && <div class="brand">SunHunter TV · tv.sun-hunter.men</div>}
     {screen.branding && <Plaque />}

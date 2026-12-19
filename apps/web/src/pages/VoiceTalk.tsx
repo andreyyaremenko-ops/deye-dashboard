@@ -68,7 +68,8 @@ export default function VoiceTalk({ ticket }: { ticket: string }) {
     try {
       const j = await req<AssistantJoin>("/api/public/assistant/join", { ticket });
       sid.current = j.sid;
-      const r = new Room(); room.current = r;
+      // Firefox не домовляється з LiveKit в одному зʼєднанні (див. apps/tv/src/assistant.tsx)
+      const r = new Room({ singlePeerConnection: false }); room.current = r;
       const sync = () => {
         const all = [...r.remoteParticipants.values()];
         setAgent(all.find((p) => p.isAgent)?.attributes["lk.agent.state"] ?? "");

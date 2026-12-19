@@ -73,7 +73,8 @@ export function AssistantWidget({ cls, token, props, volume = 0.8 }: { cls: stri
     dispatchEvent(new CustomEvent(LIVE_AUDIO, { detail: true }));
     if (typeof RTCPeerConnection !== "undefined" && typeof Promise !== "undefined") void loadLk().then(async (L) => {
       if (gone) return;
-      lk = new L.Room({ adaptiveStream: false, dynacast: false });
+      // два зʼєднання, а не одне: у режимі одного Firefox і сервер LiveKit не домовляються (секції відео без mid)
+      lk = new L.Room({ adaptiveStream: false, dynacast: false, singlePeerConnection: false });
       const isAgent = (p: { identity: string; isAgent: boolean }) => p.isAgent;
       lk.on(L.RoomEvent.ParticipantAttributesChanged, (_c, p) => {
         const s = p.attributes["lk.agent.state"];
