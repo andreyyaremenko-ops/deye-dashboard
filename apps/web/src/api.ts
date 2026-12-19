@@ -79,6 +79,12 @@ export interface LiveStream { id: string; name: string; pathId: string; whipUrl:
 /** Телеграм-бот закладу: чи налаштований на сервері, його username і прив'язані акаунти. */
 export interface TelegramState { enabled: boolean; botUsername: string | null; links: { id: string; tgName: string; createdAt: string }[] }
 export interface NvrSettings { baseUrl: string; tokenHint: string; updatedAt: string }
+export interface TuyaSettings { region: string; accessId: string; secretHint: string; updatedAt: string }
+export interface TuyaDevice { id: string; name: string; online: boolean; category: string; switches: { code: string; value: boolean }[] }
+export interface PowerRule {
+  id: string; deviceId: string; tuyaDeviceId: string; tuyaName: string; code: string; trigger: "grid_down" | "soc_below";
+  socBelow: number | null; delayS: number; restore: boolean; enabled: boolean; state: "normal" | "shed"; lastActionAt: string | null; lastError: string | null;
+}
 
 export interface MenuSummary {
   id: string; name: string; status: "importing" | "draft" | "published"; styleId: string | null;

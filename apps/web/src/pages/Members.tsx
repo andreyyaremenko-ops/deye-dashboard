@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { orgRoles, type OrgRole } from "@deye/shared";
 import { api, type Billing, type Invite, type Member, type NvrSettings, type Org, type TelegramState } from "../api.ts";
 import { Btn, Card, ErrorBox, Field, fmtDate, useAction } from "../components/ui.tsx";
+import { PlugsCard } from "./Plugs.tsx";
 
 const ROLE: Record<OrgRole, string> = { owner: "власник", admin: "адмін", staff: "персонал" };
 
@@ -110,6 +111,7 @@ export function Settings({ org, onPlanChange }: { org: Org; onPlanChange?: () =>
     </Card>
     <TelegramCard org={org} />
     <NvrCard org={org} />
+    <PlugsCard org={org} />
   </>;
 }
 

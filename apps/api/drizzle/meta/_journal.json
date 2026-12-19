@@ -169,6 +169,13 @@
       "when": 1797603747948,
       "tag": "0023_screen_notify",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797677908553,
+      "tag": "0024_tuya_power",
+      "breakpoints": true
     }
   ]
 }

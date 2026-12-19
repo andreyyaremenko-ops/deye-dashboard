@@ -44,6 +44,8 @@ export interface AppDeps {
   nvr?: import("./nvr/client.ts").NvrClient;
   /** запит на NVR для проксі стріму (тести підміняють) */
   nvrFetch?: typeof fetch;
+  /** Клієнт хмари Tuya (розумні розетки); у тестах — підробка без мережі. */
+  tuya?: import("./power/service.ts").TuyaFactory;
   /** живі сесії з інверторами Anenji (порт 8899) — для адмінки; у тестах і мок-режимі немає */
   anenjiSessions?: () => import("./anenji/session.ts").SessionInfo[];
   /** пристрої, що шлють готові метрики в JSON по UDP — для адмінки */

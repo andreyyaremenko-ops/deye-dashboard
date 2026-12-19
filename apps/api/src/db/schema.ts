@@ -226,6 +226,42 @@ export const nvrServers = pgTable("nvr_servers", {
 });
 
 /**
+ * Розумні розетки закладу через хмару Tuya (проєкт «Smart Home» на platform.tuya.com, привʼязаний акаунт
+ * Smart Life). Один проєкт на організацію; секрет, як і ключ NVR, лишається на сервері.
+ */
+export const tuyaAccounts = pgTable("tuya_accounts", {
+  orgId: uuid("org_id").primaryKey().references(() => organizations.id, { onDelete: "cascade" }),
+  region: text("region").notNull(),                // eu | we | us | ue | in | sg | cn (tuya/client.ts)
+  accessId: text("access_id").notNull(),
+  accessSecret: text("access_secret").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Правило розетки: коли в інвертора зникла мережа (або заряд нижче порогу) довше за delayS — вимкнути
+ * перемикач `code` розетки; коли умова минула на той самий час — увімкнути назад (restore).
+ * state: normal — розетку не чіпали; shed — ми її вимкнули. Виконує power/runner.ts.
+ */
+export const powerRules = pgTable("power_rules", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  deviceId: text("device_id").notNull().references(() => devices.id, { onDelete: "cascade" }),
+  tuyaDeviceId: text("tuya_device_id").notNull(),
+  tuyaName: text("tuya_name").notNull().default(""),
+  code: text("code").notNull().default("switch_1"),
+  trigger: text("trigger").notNull(),              // grid_down | soc_below
+  socBelow: integer("soc_below"),
+  delayS: integer("delay_s").notNull().default(30),
+  restore: boolean("restore").notNull().default(true),
+  enabled: boolean("enabled").notNull().default(true),
+  state: text("state").notNull().default("normal"),
+  lastActionAt: timestamp("last_action_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("power_rules_org_idx").on(t.orgId)]);
+
+/**
  * Пряма трансляція з камери телефона/ноутбука: браузер шле WebRTC (WHIP) у MediaMTX, екрани грають HLS.
  * pathId — імʼя потоку в MediaMTX (16 символів [a-z0-9]), його знає кожен екран із віджетом, тому читання
  * відкрите за ним; публікувати можна лише з publishKey (Bearer у WHIP), який бачить кабінет організації.
@@ -371,6 +407,6 @@ export const aiUsage = pgTable("ai_usage", {
 export const schema = {
   user, session, account, verification, plans, organizations, memberships, invites, inverterModels, devices,
   telemetryRaw, telemetry, deviceState, deviceCounters, backgrounds, transcodeJobs, screens, firmware, loggerFrames, payments,
-  menuStyles, menus, menuSections, menuItems, dishImages, aiJobs, aiUsage, radioStations, nvrServers, liveStreams, telegramLinks, telegramCodes,
+  menuStyles, menus, menuSections, menuItems, dishImages, aiJobs, aiUsage, radioStations, nvrServers, tuyaAccounts, powerRules, liveStreams, telegramLinks, telegramCodes,
 };
 export { sql };

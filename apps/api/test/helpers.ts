@@ -15,7 +15,7 @@ import type { Mail } from "../src/mail/index.ts";
 export const INTERNAL = { user: "api", pass: "internal-test-pass", livePass: "live-internal-test" };
 
 export async function makeTestApp(opts: { mono?: import("../src/billing/mono.ts").MonoClient | null; feeds?: (store: MemoryStateStore, db: ReturnType<typeof drizzle>) => import("../src/feeds/hub.ts").FeedHub; alertsWebhookSecret?: string; radioProbe?: import("../src/app.ts").AppDeps["radioProbe"]; imageProviders?: string[];
-  nvr?: import("../src/nvr/client.ts").NvrClient; nvrFetch?: typeof fetch; radioFetch?: typeof fetch; liveOnline?: import("../src/live/status.ts").LiveOnline; telegram?: import("../src/telegram/client.ts").TelegramBot; telegramConvert?: import("../src/telegram/audio.ts").AudioConverter; telegramBgPollMs?: number; avatarAgents?: Map<string, string>; avatarHub?: import("../src/avatar/hub.ts").AvatarHub } = {}) {
+  nvr?: import("../src/nvr/client.ts").NvrClient; nvrFetch?: typeof fetch; radioFetch?: typeof fetch; liveOnline?: import("../src/live/status.ts").LiveOnline; telegram?: import("../src/telegram/client.ts").TelegramBot; telegramConvert?: import("../src/telegram/audio.ts").AudioConverter; telegramBgPollMs?: number; avatarAgents?: Map<string, string>; avatarHub?: import("../src/avatar/hub.ts").AvatarHub; tuya?: import("../src/power/service.ts").TuyaFactory } = {}) {
   const pg = new PGlite();
   const db = drizzle(pg, { schema });
   const dir = join(import.meta.dirname, "../drizzle");
@@ -47,6 +47,7 @@ export async function makeTestApp(opts: { mono?: import("../src/billing/mono.ts"
     telegramBgPollMs: opts.telegramBgPollMs,
     avatarAgents: opts.avatarAgents,
     avatarHub: opts.avatarHub,
+    tuya: opts.tuya,
   });
   await app.ready();
   return { app, db, store, mails, pg, mediaRoot, close: async () => { await app.close(); await pg.close(); } };
