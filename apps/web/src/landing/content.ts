@@ -13,7 +13,7 @@ type Card = [icon: string, title: string, text: string];
 export interface LandingContent {
   htmlLang: string; ogLocale: string;
   meta: { title: string; description: string; ogTitle: string; ogDescription: string; appDescription: string };
-  nav: { signage: string; how: string; features: string; live: string; energy: string; smart: string; partners: string; pricing: string; faq: string; login: string; cabinet: string; tryFree: string; otherLang: string; tvApp: string };
+  nav: { signage: string; how: string; features: string; live: string; voice: string; energy: string; smart: string; partners: string; pricing: string; faq: string; login: string; cabinet: string; tryFree: string; otherLang: string; tvApp: string };
   hero: { eyebrow: string; h1a: string; h1em: string; lead: string; cta: string; how: string; openTv: string; notes: string[]; tvBar: string; live: string; chips: [string, string][]; watchLive: string; videoAlt: string; imgAlt: string };
   signage: { kicker: string; title: string; lead: string; cards: Card[] };
   how: { kicker: string; title: string; steps: [string, string][] };
@@ -25,6 +25,9 @@ export interface LandingContent {
   /** партнери, з якими зроблено інтеграцію (дані їхніх станцій — на наших екранах) */
 
   partners: { kicker: string; title: string; lead: string; items: { name: string; url: string; logo: string; tag: string; text: string; points: string[]; cta: string }[] };
+  /** голосовий асистент (AI): demo — підписи намальованої сцени «екран + телефон» */
+  voice: { kicker: string; title: string; lead: string; cards: Card[]; examplesTitle: string; examples: string[]; points: string[]; note: string;
+    demo: { label: string; tvBar: string; live: string; battery: string; charge: string; name: string; answer: string; greeting: string; question: string; speaking: string; mic: string; pause: string; end: string } };
   /** застосунок для Android TV (apps/android) і вхід на екран з телевізора без набору адреси */
   tvApp: { kicker: string; title: string; lead: string; cards: Card[]; download: string; downloadNote: string; openTv: string; tvNote: string };
   pricing: { kicker: string; title: string; lead: string; forever: string; perMonth: string; proNote: string; badge: string; onRequest: string;
@@ -38,12 +41,12 @@ const uk: LandingContent = {
   htmlLang: "uk", ogLocale: "uk_UA",
   meta: {
     title: "Електронне меню на телевізор для кафе і магазинів — SunHunter TV",
-    description: "Меню-борд і digital signage на будь-якому Smart TV: меню з цінами, сцени за розкладом, відеофони, QR-коди, радіо. Плюс віджети сонячної станції Deye чи Felicity і розумні розетки, що самі вимикають бойлер, коли зникло світло. Безкоштовний тариф назавжди, відкритий код.",
+    description: "Меню-борд і digital signage на будь-якому Smart TV: меню з цінами, сцени за розкладом, відеофони, QR-коди, радіо. Голосовий AI-асистент для гостей, віджети сонячної станції Deye чи Felicity і сценарії розумних розеток. Безкоштовний тариф назавжди, відкритий код.",
     ogTitle: "SunHunter TV — електронне меню і digital signage на телевізорі закладу",
     ogDescription: "Зберіть екран у редакторі, відкрийте посилання на телевізорі. Меню, сцени за розкладом, відеофони, QR, радіо, а для закладів на сонці — батарея і час автономії наживо.",
-    appDescription: "Сервіс електронних меню та digital signage для кафе, магазинів і офісів на Smart TV: меню з цінами, сцени за розкладом, відеофони, QR-коди, онлайн-радіо, пряма трансляція з телефона, голосові й оголошення через Telegram, віджети сонячної станції (Deye, Felicity, Anenji) і сценарії розумних розеток Tuya / Smart Life.",
+    appDescription: "Сервіс електронних меню та digital signage для кафе, магазинів і офісів на Smart TV: меню з цінами, сцени за розкладом, відеофони, QR-коди, онлайн-радіо, пряма трансляція з телефона, голосові й оголошення через Telegram, голосовий AI-асистент для рецепції й консультацій, віджети сонячної станції (Deye, Felicity, Anenji) і сценарії розумних розеток Tuya / Smart Life.",
   },
-  nav: { signage: "Меню-борд", how: "Як це працює", features: "Можливості", live: "Наживо", energy: "Сонячна станція", smart: "Автоматика", partners: "Партнери", pricing: "Тарифи", faq: "Питання", login: "Увійти", cabinet: "Кабінет", tryFree: "Спробувати безкоштовно", otherLang: "EN", tvApp: "Android TV" },
+  nav: { signage: "Меню-борд", how: "Як це працює", features: "Можливості", live: "Наживо", voice: "Асистент", energy: "Енергія", smart: "Автоматика", partners: "Партнери", pricing: "Тарифи", faq: "Питання", login: "Увійти", cabinet: "Кабінет", tryFree: "Спробувати", otherLang: "EN", tvApp: "Android TV" },
   hero: {
     eyebrow: "Електронне меню · digital signage · будь-який Smart TV",
     h1a: "Електронне меню на", h1em: "телевізорі вашого закладу",
@@ -130,6 +133,26 @@ const uk: LandingContent = {
       "Система моніторингу мережі може слати на екран текст чи аудіо через вебхук — як голосові з бота",
     ],
   },
+  voice: {
+    kicker: "Голосовий асистент (AI)", title: "Гість питає — екран відповідає голосом",
+    lead: "Гість сканує QR-код на телевізорі, і його телефон стає мікрофоном. Асистент розповідає про меню й послуги, показує потрібне на екрані й кличе людину, коли без неї не обійтись.",
+    demo: { label: "Приклад розмови з голосовим асистентом", tvBar: "SunHunter TV · Рецепція", live: "Розмова", battery: "Батарея", charge: "заряд 900 Вт", name: "Рецепція", answer: "Світло є, батарея заряджена на 78 %.", greeting: "Вітаю! Чим можу допомогти?", question: "Покажи, скільки заряду в батареї", speaking: "Говорить", mic: "Мікрофон", pause: "Перебити", end: "Завершити" },
+    cards: [
+      ["🎤", "Відсканував і говориш", "Без застосунків і реєстрації: QR на екрані, кнопка «Почати розмову» і дозвіл на мікрофон. Асистент говорить українською, а якщо гість звернувся іншою мовою — його мовою. Голос звучить із телевізора або з телефона, і його можна перебити."],
+      ["🖥", "Показує на великому екрані", "«Покажи меню», «покажи камеру на дворі», «покажи карту» — асистент виводить віджети поруч із собою. Поки триває розмова, сцени не гортаються, а потім екран повертається до звичайного показу."],
+      ["🙋", "Знає заклад і кличе людину", "Відповідає за вашими інструкціями, актуальним меню з цінами, станом світла й батареї та повітряною тривогою. Треба працівник чи запис — надсилає повідомлення персоналу в Telegram."],
+    ],
+    examplesTitle: "Що можна запитати",
+    examples: ["Що порадите без лактози?", "Скільки коштує капучино?", "Я на зустріч, покличте адміністратора", "На скільки вистачить батареї?", "Покажи камеру на парковці", "Чи є зараз тривога?"],
+    points: [
+      "Готові заготовки для рецепції, консультанта й кафе: впишіть адресу, години роботи й послуги, оберіть голос — і QR-код уже на екрані",
+      "Можна підключити власні сервіси через HTTPS: вільні години для запису, наявність товару, статус замовлення",
+      "Асистент показує лише віджети цього екрана, а з вимкнених сцен — тільки ті, яким ви самі дали назву для нього",
+      "QR-код змінюється щохвилини, а тривалість розмови й хвилини на день ви обмежуєте в кабінеті",
+      "Запису розмов ми не зберігаємо, слова гостя видно лише на його телефоні, а не на екрані закладу",
+    ],
+    note: "Потрібен власний ключ OpenAI або xAI: за розмови ви платите цьому сервісу напряму, без нашої націнки. Голос обробляє обраний сервіс. Приблизну вартість кожної розмови видно в кабінеті.",
+  },
   smart: {
     kicker: "Розумні розетки Tuya / Smart Life", title: "Бойлер вимкнеться сам, коли зникне світло",
     lead: "Підключіть хмару Tuya один раз — і розетки, реле та автомати закладу зʼявляться в кабінеті плашками зі станом «увімкнено / вимкнено / не в мережі». Далі сценарії: сервер стежить за інвертором, часом і тривогою та сам перемикає прилади.",
@@ -181,6 +204,8 @@ const uk: LandingContent = {
       ["Які розумні розетки підходять?", "Будь-які розетки, реле, автомати й подовжувачі Tuya / Smart Life (більшість недорогих Wi-Fi розеток). Ви підключаєте свій акаунт через безкоштовний проєкт на platform.tuya.com, а сценарії налаштовуєте в кабінеті. Застосунок Smart Life працює як і раніше."],
       ["У мене інвертор не Deye. Що робити?", "Підключіть станцію через нашого партнера CORDTEH Solar (solar.cordteh.com): вони пишуть драйвери під різні інвертори, а показники зі станції напряму надходять на екран SunHunter TV. Для мереж закладів інші бренди підключаємо й самі в тарифі Max."],
       ["Як швидко щось оголосити в залі?", "Через телеграм-бот закладу: адміністратор видає код у кабінеті, і далі голосове, текст чи фото з телефона за кілька секунд на вибраному телевізорі. Для подій наживо є пряма трансляція з камери телефона."],
+      ["Скільки коштує голосовий асистент?", "У SunHunter TV він входить у всі тарифи, зокрема безкоштовний. Окремо ви платите OpenAI або xAI за хвилини розмов зі свого ключа. У кабінеті видно приблизну вартість кожної розмови, а ліміт хвилин на день не дасть витратити зайве."],
+      ["Що потрібно гостю, щоб поговорити з асистентом?", "Телефон із камерою та інтернетом. Гість сканує QR-код, дозволяє мікрофон і говорить — застосунок і реєстрація не потрібні. Якщо телевізор не може відтворити голос, він звучить із телефона."],
       ["Що бачить персонал під час відключення світла?", "Червоний банер «світла немає з 14:20», залишок батареї у відсотках і прогноз «вистачить ≈ 3 год 20 хв при поточному споживанні». Увімкнули гриль — прогноз перерахувався одразу."],
       ["Чи можна розгорнути сервіс у себе?", "Так. Код відкритий за ліцензією AGPL-3.0 і лежить на GitHub. Для власного сервера достатньо VDS на 2 ядра і 2 ГБ памʼяті."],
     ],
@@ -193,12 +218,12 @@ const en: LandingContent = {
   htmlLang: "en", ogLocale: "en_US",
   meta: {
     title: "Digital menu boards for any Smart TV — SunHunter TV signage",
-    description: "Digital menu board and signage software for cafés, shops and offices: menus with prices, scheduled scenes, video backgrounds, QR codes, radio, plus live solar widgets for Deye and Felicity and smart plugs that switch off the boiler when the grid goes down. Free plan forever, open source.",
+    description: "Digital menu board and signage software for cafés, shops and offices: menus with prices, scheduled scenes, video backgrounds, QR codes, radio. Plus an AI voice assistant for guests, live solar widgets for Deye and Felicity and smart plug scenarios. Free plan forever, open source.",
     ogTitle: "SunHunter TV — digital menu boards and signage on the TV you already have",
     ogDescription: "Build a screen in the web editor, open one link on the TV. Menus, scheduled scenes, video backgrounds, QR codes, radio, and for solar-powered venues, live battery and blackout runtime.",
-    appDescription: "Digital menu board and signage service for cafés, shops and offices on any Smart TV: menus with prices, scheduled scenes, video backgrounds, QR codes, online radio, live streaming from a phone, voice messages and announcements via Telegram, live solar inverter widgets (Deye, Felicity, Anenji) and Tuya / Smart Life smart plug scenarios.",
+    appDescription: "Digital menu board and signage service for cafés, shops and offices on any Smart TV: menus with prices, scheduled scenes, video backgrounds, QR codes, online radio, live streaming from a phone, voice messages and announcements via Telegram, an AI voice assistant for reception and consultations, live solar inverter widgets (Deye, Felicity, Anenji) and Tuya / Smart Life smart plug scenarios.",
   },
-  nav: { signage: "Menu board", how: "How it works", features: "Features", live: "Live", energy: "Solar", smart: "Automation", partners: "Partners", pricing: "Pricing", faq: "FAQ", login: "Log in", cabinet: "Dashboard", tryFree: "Try it free", otherLang: "UA", tvApp: "Android TV" },
+  nav: { signage: "Menu board", how: "How it works", features: "Features", live: "Live", voice: "Assistant", energy: "Solar", smart: "Automation", partners: "Partners", pricing: "Pricing", faq: "FAQ", login: "Log in", cabinet: "Dashboard", tryFree: "Try it free", otherLang: "UA", tvApp: "Android TV" },
   hero: {
     eyebrow: "Digital menu board · signage · any Smart TV",
     h1a: "A digital menu board on", h1em: "the TV you already have",
@@ -285,6 +310,26 @@ const en: LandingContent = {
       "Your network monitoring system can push text or audio to the screen through a webhook, just like voice messages from the bot",
     ],
   },
+  voice: {
+    kicker: "AI voice assistant", title: "Guests ask, the screen answers out loud",
+    lead: "A guest scans the QR code on the TV and their phone becomes the microphone. The assistant talks about your menu and services, shows things on the screen and calls a person when one is needed.",
+    demo: { label: "Example of a conversation with the voice assistant", tvBar: "SunHunter TV · Reception", live: "Talking", battery: "Battery", charge: "charging 900 W", name: "Reception", answer: "The grid is on and the battery is at 78%.", greeting: "Hello! How can I help?", question: "Show me how much battery is left", speaking: "Speaking", mic: "Microphone", pause: "Interrupt", end: "End" },
+    cards: [
+      ["🎤", "Scan and talk", "No apps or sign-up: the QR code on the screen, a start button and microphone access. The assistant speaks Ukrainian by default and switches to the guest's language. The voice comes from the TV or the phone, and guests can interrupt it."],
+      ["🖥", "Shows it on the big screen", "\"Show the menu\", \"show the yard camera\", \"show the map\": the assistant puts widgets up next to itself. Scenes stop rotating during the conversation, then the screen goes back to its usual show."],
+      ["🙋", "Knows the venue, calls a person", "It answers from your instructions, the current menu with prices, the grid and battery status and air-raid alerts. If a guest needs staff or a booking, it sends your team a Telegram message."],
+    ],
+    examplesTitle: "What guests can ask",
+    examples: ["What do you have without lactose?", "How much is a cappuccino?", "I'm here for a meeting, please call the manager", "How long will the battery last?", "Show the parking camera", "Is there an air alert right now?"],
+    points: [
+      "Templates for a reception, a consultant and a café: fill in the address, hours and services, pick a voice, and the QR code is on the screen",
+      "Connect your own services over HTTPS: free booking slots, stock, order status",
+      "The assistant only shows widgets from that screen, and from switched-off scenes only those you have named for it",
+      "The QR code changes every minute, and you set limits on conversation length and minutes per day",
+      "We don't keep recordings; a guest's words appear only on their own phone, not on the venue's screen",
+    ],
+    note: "You need your own OpenAI or xAI key: you pay that service directly for conversations, with no markup from us. Voice is processed by the service you choose. The dashboard shows an approximate cost for each conversation.",
+  },
   smart: {
     kicker: "Tuya / Smart Life smart plugs", title: "The boiler switches itself off when the power goes",
     lead: "Connect your Tuya cloud once and the venue's plugs, relays and breakers appear in the dashboard as tiles showing on, off or offline. Then add scenarios: the server watches the inverter, the clock and air alerts and switches appliances for you.",
@@ -337,6 +382,8 @@ const en: LandingContent = {
       ["Which smart plugs work?", "Any Tuya / Smart Life plugs, relays, breakers and power strips (most inexpensive Wi-Fi plugs). You connect your own account through a free project on platform.tuya.com and set up scenarios in the dashboard. The Smart Life app keeps working as before."],
       ["My inverter isn't a Deye. What can I do?", "Connect your station through our partner CORDTEH Solar (solar.cordteh.com): they write drivers for different inverters, and the station's readings flow directly to your SunHunter TV screen. For venue chains we also connect other brands ourselves on the Max plan."],
       ["How do I announce something in the room quickly?", "Through the venue's Telegram bot: the manager issues a code in the dashboard, and from then on a voice message, text or photo from a phone is on the chosen TV within seconds. For live events there is a live stream from the phone's camera."],
+      ["How much does the voice assistant cost?", "It is included in every SunHunter TV plan, including Free. You pay OpenAI or xAI separately for conversation minutes on your own key. The dashboard shows an approximate cost for each conversation, and a daily minute limit keeps spending in check."],
+      ["What does a guest need to talk to the assistant?", "A phone with a camera and internet access. The guest scans the QR code, allows the microphone and talks, with no app or sign-up. If the TV can't play the voice, it comes from the phone."],
       ["What do staff see during a blackout?", "A red banner \"no grid power since 14:20\", the remaining battery in percent and an estimate \"about 3 h 20 min at the current load\". Turn on the grill and the estimate is recalculated at once."],
       ["Can I self-host it?", "Yes. The code is open source under AGPL-3.0 on GitHub. A VDS with 2 cores and 2 GB of RAM is enough."],
     ],

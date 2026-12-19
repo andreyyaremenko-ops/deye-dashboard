@@ -4,7 +4,7 @@ import type { Me } from "../api.ts";
 import { PRODUCT_NAME } from "@deye/shared";
 import { track } from "../analytics.ts";
 import { Logo } from "../components/Logo.tsx";
-import { CONTENT, pathOf, type Lang } from "../landing/content.ts";
+import { CONTENT, pathOf, type Lang, type LandingContent } from "../landing/content.ts";
 
 const cta = (place: string) => () => track("cta_click", { place });
 const CONTACT = "mailto:onkofe227@gmail.com";
@@ -21,7 +21,7 @@ export function Landing({ me, lang = "uk" }: { me: Me | null; lang?: Lang }) {
     <header className="land-top">
       <Link href={pathOf(lang)} className="brand"><Logo />{PRODUCT_NAME}</Link>
       <nav>
-        <a href="#signage">{t.nav.signage}</a><a href="#how">{t.nav.how}</a><a href="#features">{t.nav.features}</a><a href="#live">{t.nav.live}</a><a href="#energy">{t.nav.energy}</a><a href="#smart">{t.nav.smart}</a><a href="#partners">{t.nav.partners}</a><a href="#tv-app">{t.nav.tvApp}</a><a href="#pricing">{t.nav.pricing}</a><a href="#faq">{t.nav.faq}</a>
+        <a href="#signage">{t.nav.signage}</a><a href="#how">{t.nav.how}</a><a href="#features">{t.nav.features}</a><a href="#live">{t.nav.live}</a><a href="#voice">{t.nav.voice}</a><a href="#energy">{t.nav.energy}</a><a href="#smart">{t.nav.smart}</a><a href="#partners">{t.nav.partners}</a><a href="#tv-app">{t.nav.tvApp}</a><a href="#pricing">{t.nav.pricing}</a><a href="#faq">{t.nav.faq}</a>
         {/* повне перезавантаження: інша мова — окремий пререндерений документ зі своїм <head> */}
         <a href={pathOf(other)} hrefLang={other} className="lang-switch" onClick={cta(`lang_${other}`)}>{t.nav.otherLang}</a>
         {me ? <Link href="/app" className="btn btn-primary">{t.nav.cabinet}</Link> : <><Link href="/login" className="btn btn-ghost">{t.nav.login}</Link><Link href="/signup" className="btn btn-primary" onClick={cta("header")}>{t.nav.tryFree}</Link></>}
@@ -96,6 +96,20 @@ export function Landing({ me, lang = "uk" }: { me: Me | null; lang?: Lang }) {
         {t.live.cards.map(([i, h, p], k) => <div key={h} className="step"><span className={`n ${ICON_TONE[k]}`}>{i}</span><h3>{h}</h3><p>{p}</p></div>)}
       </div>
       <ul className="land-points">{t.live.points.map((x) => <li key={x}>{x}</li>)}</ul>
+    </section>
+
+    <section id="voice" className="land-sec">
+      <span className="kicker">{t.voice.kicker}</span>
+      <h2>{t.voice.title}</h2>
+      <p className="lead">{t.voice.lead}</p>
+      <VoiceDemo d={t.voice.demo} />
+      <div className="steps">
+        {t.voice.cards.map(([i, h, p], k) => <div key={h} className="step"><span className={`n ${ICON_TONE[k]}`}>{i}</span><h3>{h}</h3><p>{p}</p></div>)}
+      </div>
+      <h3 className="land-sub">{t.voice.examplesTitle}</h3>
+      <div className="scenario-chips say">{t.voice.examples.map((x) => <span key={x}>{x}</span>)}</div>
+      <ul className="land-points">{t.voice.points.map((x) => <li key={x}>{x}</li>)}</ul>
+      <p className="muted small land-note">{t.voice.note}</p>
     </section>
 
     <section id="tv-app" className="land-sec">
@@ -199,3 +213,21 @@ export function Landing({ me, lang = "uk" }: { me: Me | null; lang?: Lang }) {
     </footer>
   </div>;
 }
+
+/** Намальована сцена розмови: екран із показаною батареєю й асистентом та телефон гостя. Текст — з content.ts, тож двома мовами. */
+const VoiceDemo = ({ d }: { d: LandingContent["voice"]["demo"] }) => <div className="vdemo" role="img" aria-label={d.label}>
+  <div className="tvframe" aria-hidden="true">
+    <div className="tvbar"><span>{d.tvBar}</span><span className="mono"><i className="live" />{d.live}</span></div>
+    <div className="vd-screen">
+      <div className="vd-bat"><small>{d.battery}</small><b>78%</b><i><u /></i><span>{d.charge}</span></div>
+      <div className="vd-as"><Orb /><strong>{d.name}</strong><p>{d.answer}</p></div>
+    </div>
+  </div>
+  <div className="vd-phone" aria-hidden="true">
+    <strong>{d.name}</strong>
+    <p className="old">{d.greeting}</p><p className="me">{d.question}</p><p>{d.answer}</p>
+    <Orb /><small>{d.speaking}</small>
+    <div className="vd-btns"><span><i>🎤</i>{d.mic}</span><span><i>⏸</i>{d.pause}</span><span><i className="end">✕</i>{d.end}</span></div>
+  </div>
+</div>;
+const Orb = () => <div className="vd-orb"><i /><i /><i /></div>;
