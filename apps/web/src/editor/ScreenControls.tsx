@@ -27,9 +27,11 @@ export function ScreenControls({ org, cfg, scene, radio, bgs, canEdit, update, o
         <span className="ctl-label">Радіо · {on ? "грає" : "вимкнено"}</span>
         <select value={current} disabled={!canEdit || !radioAllowed} onChange={(e) => { setLast(e.currentTarget.value); update({ radioUrl: e.currentTarget.value }); }}>
           {!!radio.own.length && <optgroup label="Ваші станції">{radio.own.map((r) => <option key={r.id} value={r.url}>{r.title}</option>)}</optgroup>}
-          <optgroup label="Каталог">{radio.catalog.map((r) => <option key={r.id} value={r.url}>{r.title}</option>)}</optgroup>
+          <optgroup label="Українські станції">{radio.catalog.filter((r) => !r.group).map((r) => <option key={r.id} value={r.url}>{r.title}</option>)}</optgroup>
+          <optgroup label="Музика за жанром (cliamp)">{radio.catalog.filter((r) => r.group === "cliamp").map((r) => <option key={r.id} value={r.url}>{r.title}</option>)}</optgroup>
           {current && !known && <option value={current}>{current}</option>}
         </select>
+        {radio.catalog.some((r) => r.group === "cliamp" && r.url === current) && <span className="muted small" style={{ maxWidth: "16rem", whiteSpace: "normal" }}>Права на публічне відтворення в закладі перевірте самостійно.</span>}
       </div>
       {on && <label className="ctl-vol" title={`Гучність ${Math.round(cfg.radioVolume * 100)}%`}>
         <span className="ctl-label">🔊 {Math.round(cfg.radioVolume * 100)}%</span>

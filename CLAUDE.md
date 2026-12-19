@@ -114,7 +114,7 @@ SaaS: пристрій на ESP читає інвертор Deye через Sola
 - Візуалізація звуку (2026-09-28): віджет `spectrum` (`apps/tv/src/viz.tsx` + движок `spectrum.ts`,
   каталог режимів і тем у `packages/shared/src/spectrum.ts`). AnalyserNode на чужому домені без CORS
   чує тишу, тому сервер вирішує, звідки ТБ братиме звук: `GET /api/public/screens/<token>/radio` →
-  пряма адреса (станція дала Access-Control-Allow-Origin, у каталозі це лише mediaonline) або наш
+  пряма адреса (станція дала Access-Control-Allow-Origin, у каталозі це mediaonline і cliamp) або наш
   проксі `/radio/stream`. Без віджета спектра нічого не міняється — радіо грає напряму, трафік через
   нас не йде. Перевірка CORS кешується в Redis `feed:radio:cors:*` на 6 год. Якщо спектра немає,
   віджет малює синтетичну хвилю й пише «без спектра»; якщо станція передумала щодо CORS, ТБ сам

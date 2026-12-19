@@ -65,7 +65,7 @@ const uk: LandingContent = {
     cards: [
       ["🧾", "Меню з цінами", "Розділи, позиції й ціни зі звичайного тексту. Оформлення неоновою вивіскою чи крейдою на дошці, 11 шрифтів з кирилицею, розмір і кольори під стиль закладу."],
       ["⏱", "Сцени за розкладом", "До десяти виглядів на один телевізор: сніданки до полудня, бізнес-ланч, вечірнє меню. Змінюються за таймером або за годинами."],
-      ["🎞", "Фони, QR і радіо", "Понад 30 відеофонів або власні відео й фото. QR на Instagram чи гостьовий Wi-Fi, 14 радіостанцій одним кліком."],
+      ["🎞", "Фони, QR і радіо", "Понад 30 відеофонів або власні відео й фото. QR на Instagram чи гостьовий Wi-Fi, 29 радіостанцій одним кліком."],
     ],
   },
   how: {
@@ -85,7 +85,7 @@ const uk: LandingContent = {
       ["⏱", "Сцени та розклад", "Кілька виглядів на один телевізор з таймером і годинами показу. Непотрібну сцену вимикаєте одним кліком, не видаляючи."],
       ["🎞", "Відеофони", "Камін, водоспад, акваріум, дощ за вікном: понад 30 кліпів з ліцензією для закладів, або власні відео та фото."],
       ["🔲", "QR-коди", "Wi-Fi для гостей одним сканом, меню, Instagram чи відгуки. Просто вставте посилання або пароль."],
-      ["📻", "Онлайн-радіо", "14 українських станцій одним кліком у кабінеті, перемикання без перезавантаження телевізора."],
+      ["📻", "Онлайн-радіо", "14 українських станцій і 15 музичних потоків за жанром — від lo-fi до synthwave, перемикання без перезавантаження телевізора."],
       ["🚨", "Повітряна тривога", "Стан вашої області на екрані і банер на весь телевізор під час тривоги. Без ключів і налаштувань, лише виберіть область."],
       ["🌤", "Погода і сонце на завтра", "Температура, вітер, захід сонця, а для сонячних станцій ще й прогноз генерації на завтра."],
       ["☀", "Показники станції наживо", "Сонце, батарея, мережа, споживання і потік енергії. Оновлення кожні 10 секунд."],
@@ -262,7 +262,7 @@ const en: LandingContent = {
       ["⏱", "Scenes and schedule", "Several layouts on one TV with a timer and hours of display. Switch a scene off in one click without deleting it."],
       ["🎞", "Video backgrounds", "Fireplace, waterfall, aquarium, rain on the window: 30+ clips licensed for venues, or your own videos and photos."],
       ["🔲", "QR codes", "Guest Wi-Fi in one scan, your menu, Instagram or reviews. Just paste a link or a password."],
-      ["📻", "Online radio", "14 Ukrainian stations, switched from the dashboard without touching the TV."],
+      ["📻", "Online radio", "14 Ukrainian stations and 15 genre streams from lo-fi to synthwave, switched from the dashboard without touching the TV."],
       ["🚨", "Air-raid alerts", "The status of your region in Ukraine on screen and a full-screen banner during an alert. No keys or setup, just pick the region."],
       ["🌤", "Weather and tomorrow's sun", "Temperature, wind, sunset, and for solar stations a generation forecast for tomorrow."],
       ["☀", "Live solar readings", "Solar, battery, grid, load and an energy-flow diagram. Updated every 10 seconds."],

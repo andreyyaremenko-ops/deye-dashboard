@@ -35,7 +35,7 @@ If running your own server is not your idea of fun, the subscription costs the s
 - **Scenes and schedule**: up to ten layouts per TV that rotate by timer or at random. A scene can be limited to certain hours, so breakfast shows until noon and the evening menu after five.
 - **Backgrounds**: 30+ licensed looping clips (fireplace, waterfall, aquarium, rain, coffee) or your own video and photos.
 - **QR codes**: a link, Instagram, reviews, or guest Wi-Fi that connects with one scan.
-- **Online radio**: 14 Ukrainian stations, switched from the editor without touching the TV.
+- **Online radio**: 14 Ukrainian stations and 15 genre streams, switched from the editor without touching the TV.
 - **Clock, weather, and air-raid alert** for Ukrainian regions with a full-screen banner during an alert.
 
 **Energy (Deye hybrid inverters)**
