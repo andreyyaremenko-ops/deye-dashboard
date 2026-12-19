@@ -46,7 +46,7 @@ export function App() {
   const talk = /^\/a\/([A-Za-z0-9_-]{8,40})\/?$/.exec(loc);
   if (talk) return <Talk ticket={talk[1]!} />;
   const voice = /^\/t\/([A-Za-z0-9_-]{8,40})\/?$/.exec(loc);
-  if (voice) return <Suspense fallback={<div className="talk" />}><VoiceTalk ticket={voice[1]!} /></Suspense>;
+  if (voice) return <Suspense fallback={<div className="vt" />}><VoiceTalk ticket={voice[1]!} /></Suspense>;
   // лендінг не чекає /api/me: пререндерена розмітка гідрується одразу, кнопка «Кабінет» зʼявиться після відповіді
   if (isPublicPath(loc)) return <Landing me={me ?? null} lang={langOfPath(loc)} />;
   if (me === undefined) return <div className="auth"><p className="muted">Завантаження…</p></div>;

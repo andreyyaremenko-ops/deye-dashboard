@@ -35,14 +35,16 @@ export default function VoiceTalk({ ticket }: { ticket: string }) {
   const [tvSound, setTvSound] = useState(false);
   const [muted, setMuted] = useState(false);
   const [lines, setLines] = useState<Line[]>([]);
-  const [level, setLevel] = useState(0);
   const room = useRef<Room | null>(null);
   const mic = useRef<LocalAudioTrack | null>(null);
   const sid = useRef<string | null>(null);
   const cleanup = useRef<(() => void)[]>([]);
   const open = useRef(true);           // чи зараз мікрофон має чути
   const heard = useRef(false);         // чи агент сказав хоч щось: без цього кінець розмови — збій, а не прощання
-  const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const orb = useRef<HTMLDivElement>(null);
+  const lastTop = useRef(0);
+  const stick = useRef(true);          // гість не відгорнув текст угору — тримаємо останні слова на виду
 
   useEffect(() => {
     document.title = "Голосовий асистент";
@@ -52,7 +54,8 @@ export default function VoiceTalk({ ticket }: { ticket: string }) {
     addEventListener("pagehide", leave);
     return () => { removeEventListener("pagehide", leave); leave(); stop(); };
   }, [ticket]);
-  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [lines]);
+  useEffect(() => { stick.current = true; }, [phase]);       // кінець розмови чи помилку видно одразу
+  useEffect(() => { const e = log.current; if (e && stick.current) e.scrollTop = e.scrollHeight; }, [lines, phase]);
 
   const stop = () => {
     cleanup.current.splice(0).forEach((f) => f());
@@ -104,7 +107,7 @@ export default function VoiceTalk({ ticket }: { ticket: string }) {
       const an = createAudioAnalyser(mic.current!);
       const lvl = setInterval(() => {
         const v = open.current ? Math.min(1, an.calculateVolume() * 2) : 0;
-        setLevel(v);
+        orb.current?.style.setProperty("--lvl", v.toFixed(2));      // повз рендер: 10 разів на секунду
         if (v > 0.03) void r.localParticipant.publishData(new Uint8Array([Math.round(v * 255)]), { reliable: false, topic: ASSISTANT_LEVEL_TOPIC }).catch(() => {});
       }, 100);
       const lost = setTimeout(() => { if (![...r.remoteParticipants.values()].some((p) => p.isAgent)) { leaveNow(); finish("Асистент не відповідає. Спробуйте ще раз за хвилину."); } }, NO_AGENT_MS);
@@ -129,30 +132,39 @@ export default function VoiceTalk({ ticket }: { ticket: string }) {
   const interrupt = () => void room.current?.localParticipant.publishData(new Uint8Array([1]), { reliable: true, topic: ASSISTANT_INTERRUPT_TOPIC }).catch(() => {});
   const label = !agent || agent === "initializing" ? "Зʼєдную…" : speaking ? "Говорить" : agent === "thinking" ? "Думає…" : muted ? "Мікрофон вимкнено" : "Слухаю — говоріть";
 
-  return <div className="talk">
-    <header className="talk-head"><div className="talk-title">{info?.name ?? "Голосовий асистент"}</div>{info?.screenName && <div className="talk-sub">{info.screenName}</div>}</header>
-    <main className="talk-log">
-      {phase === "loading" && <p className="talk-note">Завантаження…</p>}
-      {(phase === "ready" || phase === "joining") && <p className="talk-note">
-        Натисніть кнопку й дозвольте мікрофон — далі просто говоріть, як у звичайній розмові.
-        {info?.sound === "tv" ? " Відповідь прозвучить з телевізора." : " Відповідь прозвучить із телефона."} До {info?.maxMinutes} хв.
-        <br /><br />Голос обробляє сервіс штучного інтелекту; запис розмови ми не зберігаємо.</p>}
-      {phase === "ended" && !error && <p className="talk-note">Розмову завершено. Щоб почати нову, відскануйте QR-код на екрані ще раз.</p>}
-      {error && <div className="talk-error">{error}</div>}
-      {lines.map((l) => <div key={l.id} className={l.who === "me" ? "talk-q" : "talk-a"}>{l.text}</div>)}
-      <div ref={end} />
+  const before = phase === "ready" || phase === "joining";
+  const mood = phase !== "talk" ? "idle" : speaking ? "speaking" : agent === "thinking" ? "thinking" : muted ? "muted" : "listening";
+
+  return <div className={`vt vt-${phase === "talk" ? "live" : "still"}`}>
+    <header className="vt-head"><b>{info?.name ?? "Голосовий асистент"}</b>{info?.screenName && <span>{info.screenName}</span>}</header>
+    <main className="vt-log" ref={log} onScroll={(e) => { const x = e.currentTarget; 
+        // прокрутка вгору — лише рукою гостя: новий текст scrollTop не зменшує
+        if (x.scrollTop < lastTop.current - 2) stick.current = false;
+        if (x.scrollHeight - x.scrollTop - x.clientHeight < 60) stick.current = true;
+        lastTop.current = x.scrollTop; }}>
+      {lines.map((l, i) => <p key={l.id} className={`vt-line ${l.who}${i === lines.length - 1 ? " last" : ""}`}>{l.text}</p>)}
+      {phase === "ended" && !error && <p className="vt-note">Розмову завершено.<br />Щоб почати нову, відскануйте QR-код на екрані ще раз.</p>}
+      {error && <p className="vt-error">{error}</p>}
     </main>
-    <footer className="talk-foot">
-      {(phase === "ready" || phase === "joining") && <button className="vt-start" disabled={phase === "joining"} onClick={() => void start()}>{phase === "joining" ? "Зʼєдную…" : "Почати розмову"}</button>}
+    <footer className="vt-dock">
+      {phase !== "ended" && phase !== "error" && <div ref={orb} className={`vt-orb ${mood}`} aria-hidden><i /><i /><i /></div>}
+      {before && <>
+        <p className="vt-note">Дозвольте мікрофон і говоріть, як у звичайній розмові. Відповідь прозвучить із {info?.sound === "tv" ? "телевізора" : "телефона"}.</p>
+        <button className="vt-start" disabled={phase === "joining"} onClick={() => void start()}>{phase === "joining" ? "Зʼєдную…" : "Почати розмову"}</button>
+        <p className="vt-fine">До {info?.maxMinutes} хв. Голос обробляє сервіс штучного інтелекту, запису ми не зберігаємо.</p>
+      </>}
+      {phase === "loading" && <p className="vt-note">Завантаження…</p>}
       {phase === "talk" && <>
-        <div className={`vt-dot ${speaking ? "speaking" : ""}`} style={{ transform: `scale(${1 + level * 0.6})` }} />
-        <div className="talk-label">{label}</div>
+        <div className="vt-state" role="status">{label}</div>
         <div className="vt-row">
-          {tvSound && speaking ? <button className="vt-btn" onClick={interrupt}>Перебити</button>
-            : <button className="vt-btn" onClick={() => setMuted(!muted)}>{muted ? "Увімкнути мікрофон" : "Вимкнути мікрофон"}</button>}
-          <button className="vt-btn vt-end" onClick={() => { leaveNow(); finish(null); }}>Завершити</button>
+          <button className={`vt-round${muted ? " on" : ""}`} aria-pressed={muted} onClick={() => setMuted(!muted)}>
+            <span><Ico d={muted ? "M9 9v2a3 3 0 0 0 5 2.2M15 10V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11 5.7M19 11a7 7 0 0 1-.6 2.8M12 18v3M4 4l16 16" : "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3"} /></span>{muted ? "Увімкнути" : "Мікрофон"}</button>
+          <button className="vt-round" disabled={!speaking} onClick={interrupt}><span><Ico d="M8 5v14M16 5v14" /></span>Перебити</button>
+          <button className="vt-round end" onClick={() => { leaveNow(); finish(null); }}><span><Ico d="M6 6l12 12M18 6L6 18" /></span>Завершити</button>
         </div>
       </>}
     </footer>
   </div>;
 }
+
+const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
