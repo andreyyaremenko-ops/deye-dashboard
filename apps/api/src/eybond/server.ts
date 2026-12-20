@@ -13,7 +13,7 @@ const HELLO_WAIT_MS = 300;
 
 /** "host:port"; порожньо чи off — без ретрансляції. */
 export function parseUpstream(spec: string): { host: string; port: number } | null {
-  const m = /^([a-z0-9.-]+):(\d{2,5})$/i.exec(spec.trim());
+  const m = /^([a-z0-9._-]+):(\d{2,5})$/i.exec(spec.trim());
   return m ? { host: m[1]!, port: Number(m[2]) } : null;
 }
 

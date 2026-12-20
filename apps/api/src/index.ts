@@ -118,6 +118,7 @@ const stickServer = startLoggerServer({ db, ingest, log: app.log }, config.LOGGE
 
 // Логери Anenji/SRNE: порт 8899, прозорий Modbus RTU (сервер сам майстер у лінії)
 // Туди ж приходять логери EyBond / SmartESS (EASUN SMG-II): опитуємо самі й ретранслюємо в їхню хмару
+if (!parseUpstream(config.EYBOND_UPSTREAM)) app.log.warn({ upstream: config.EYBOND_UPSTREAM }, "eybond: ретрансляцію в SmartESS вимкнено");
 eybond = createEybond({ db, ingest, log: app.log, upstream: parseUpstream(config.EYBOND_UPSTREAM) });
 anenji = startAnenjiServer({ db, ingest, log: app.log, eybond }, config.ANENJI_PORT);
 

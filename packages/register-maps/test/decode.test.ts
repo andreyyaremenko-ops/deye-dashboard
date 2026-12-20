@@ -317,6 +317,14 @@ describe("easun-smg2: живий інвертор", () => {
     expect(Math.abs(m.grid_w! + m.inv_w! - m.load_w!)).toBeLessThanOrEqual(20);   // решта — власне споживання
   });
 
+  it("від мережі з зарядом: баланс сходиться, потужність батареї = напруга × струм, заряд — мінус", () => {
+    const g = JSON.parse(readFileSync(new URL("../../../spike/dumps/smg2/easun-smg2_20261220_grid.json", import.meta.url), "utf8"));
+    const m = decode(map, rangesToTable(g.ranges)) as Record<string, number>;
+    expect(m).toMatchObject({ work_mode: "mains", grid_w: 1140, inv_w: -1086, load_w: 54, bat_w: -1195, bat_soc: 90, pv_w: 35 });
+    expect(m.grid_w! + m.inv_w!).toBe(m.load_w!);
+    expect(Math.abs(m.bat_v! * m.bat_a! - m.bat_w!)).toBeLessThan(15);
+  });
+
   it("знак батареї: плюс у SMG-II — заряд, у нас мінус", () => {
     const c = new Map(t); c.set(216, 150); c.set(217, 780);
     expect(decode(map, c)).toMatchObject({ bat_a: -15, bat_w: -780 });

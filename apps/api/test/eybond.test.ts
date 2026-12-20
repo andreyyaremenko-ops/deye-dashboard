@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { rangesToTable } from "@deye/register-maps";
 import { makeTestApp, type TestApp } from "./helpers.ts";
 import { devices, telemetry } from "../src/db/schema.ts";
+import { config } from "../src/config.ts";
 import { sha256 } from "../src/lib/crypto.ts";
 import { buildRtuRead, buildRtuReadReply, parseRtuRead } from "../src/anenji/rtu.ts";
 import { eybFrame, takeEyb } from "../src/eybond/link.ts";
@@ -119,6 +120,6 @@ describe("EyBond / EASUN SMG-II", () => {
     s.destroy();
     expect(() => takeEyb(Buffer.from("GET / HTTP/1.1\r\n"))).toThrow();
     expect(parseUpstream("off")).toBeNull();
-    expect(parseUpstream("a.example:18899")).toEqual({ host: "a.example", port: 18899 });
+    expect(parseUpstream(config.EYBOND_UPSTREAM)).toEqual({ host: "dtu_ess.eybond.com", port: 18899 });   // підкреслення в назві — справжнє
   });
 });
