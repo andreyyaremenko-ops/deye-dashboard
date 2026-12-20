@@ -112,6 +112,7 @@ export class EybondLink {
         await this.waitData(left);
         continue;
       }
+      if (size > 2 && this.buf.subarray(size - 2).toString() === "\r\n") return Buffer.from(this.buf);   // AT-відповідь повна
       await this.waitData(size ? Math.min(left, QUIET_MS) : left);
       if (size && this.buf.length === size) return Buffer.from(this.buf);
     }

@@ -27,6 +27,7 @@ function dongle(port: number, pn: string, mode: "raw" | "eyb", patch: [number, n
     seen.push(Buffer.from(d));
     if (mode === "raw") {
       if (d.toString("latin1").startsWith("AT+DTUPN?")) { s.write(`AT+DTUPN:${pn}\r\n`); return; }
+      if (d.toString("latin1").startsWith("AT+")) { s.write("AT+WFSS:-30\r\n"); return; }
       const a = answer(d); s.write(a.subarray(0, 4)); setTimeout(() => s.write(a.subarray(4)), 5);
       return;
     }
@@ -43,15 +44,15 @@ function dongle(port: number, pn: string, mode: "raw" | "eyb", patch: [number, n
 
 describe("EyBond / EASUN SMG-II", () => {
   let t: TestApp, port = 0, srv: ReturnType<typeof startEybondServer>, cloud: net.Server;
-  const cloudGot: Buffer[] = []; let cloudSock: net.Socket | null = null;
+  const cloudGot: Buffer[] = []; let cloudSock: net.Socket | null = null, dropped = 0;
   const log = { info() {}, warn() {} } as any;
 
   beforeAll(async () => {
     t = await makeTestApp();
-    cloud = net.createServer((c) => { cloudSock = c; c.on("error", () => {}); c.on("data", (d) => cloudGot.push(Buffer.from(d))); c.write("AT+DTUPN?\r\n"); });
+    cloud = net.createServer((c) => { cloudSock = c; c.on("error", () => {}); c.on("data", (d) => cloudGot.push(Buffer.from(d))); c.write("AT+DTUPN?\r\n"); if (dropped++ < 2) setTimeout(() => c.destroy(), 30); });   // як справжня: перші два рве
     await new Promise<void>((r) => cloud.listen(0, "127.0.0.1", r));
     srv = startEybondServer({ db: t.db, log, ingest: { db: t.db, store: t.store, log, publish: async () => {}, minIntervalMs: 0 },
-      upstream: { host: "127.0.0.1", port: (cloud.address() as net.AddressInfo).port }, intervalMs: 60, greetMs: 400 }, 0, "127.0.0.1");
+      upstream: { host: "127.0.0.1", port: (cloud.address() as net.AddressInfo).port }, intervalMs: 60, greetMs: 400, retryMs: 40 }, 0, "127.0.0.1");
     await until(() => srv.server.listening);
     port = (srv.server.address() as net.AddressInfo).port;
   });
@@ -67,8 +68,12 @@ describe("EyBond / EASUN SMG-II", () => {
     expect((await t.store.get(id))!.metrics).toMatchObject({ bat_soc: 100, load_w: 52, grid_w: 0, bat_v: 52 });
     // хмара отримала дослівну відповідь логера, а її запит до інвертора виконано поміж нашими
     await until(() => cloudGot.some((b) => b.toString() === `AT+DTUPN:${pn}\r\n`));
+    await until(() => dropped >= 3);
+    cloudSock!.write("AT+WFSS?\r\n");
+    await new Promise((r) => setTimeout(r, 80));
     cloudSock!.write(buildRtuRead(1, 643, 1));
     await until(() => cloudGot.some((b) => { const r = parseRtuRead(b, 1, 1); return r.ok && r.regs[0] === 6200; }));
+    expect(srv.list().find((s) => s.pn === pn)!.cloud).toBe(true);
     // самі ми лише читаємо
     expect(d.seen.filter((b) => !b.toString("latin1").startsWith("AT+")).every((b) => b[1] === 3)).toBe(true);
     d.s.destroy();

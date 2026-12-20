@@ -17,7 +17,8 @@ export const SMG2_MODEL_ID = "easun-smg2";
 const SLAVE = 1;
 const REG_SN = 186, REG_RATED = 643, REG_BAT_V = 215, REG_BAT_V_11K = 277;
 const DEAD_POLLS = 3;
-const UPSTREAM_RETRY_MS = 30_000;
+/** Хмара ще памʼятає попереднє зʼєднання логера і перші два-три рве: спершу повторюємо швидко. */
+const UPSTREAM_RETRY_MS = 3_000, UPSTREAM_FAST_TRIES = 6, UPSTREAM_SLOW = 10;
 
 export const eybondDeviceId = (pn: string) => sha256hex(`eybond:${pn}`).slice(0, 12);
 /** Код привʼязки — останні 10 символів серійника логера (PN): як у Felicity й Anenji. */
@@ -29,7 +30,7 @@ export interface EybondDeps {
   db: PgDatabase<any, any, any>; ingest: IngestDeps; log: IngestDeps["log"];
   /** "host:port" хмари SmartESS; null — без ретрансляції */
   upstream: { host: string; port: number } | null;
-  intervalMs?: number; greetMs?: number;
+  intervalMs?: number; greetMs?: number; retryMs?: number;
 }
 export interface EybondSessionInfo {
   ip: string; pn: string; deviceId: string; mode: EybondMode | null; sn: string; ratedW: number | null;
@@ -43,6 +44,8 @@ export class EybondSession {
   private polls = 0;
   private failed = 0;
   private cloudRequests = 0;
+  private cloudTries = 0;
+  private cloudOk = false;
   private lastPollAt: Date | null = null;
   private lastError: string | null = null;
   private stopped = false;
@@ -65,7 +68,7 @@ export class EybondSession {
 
   info(): EybondSessionInfo {
     return { ip: this.ip, pn: this.pn, deviceId: this.deviceId, mode: this.link.mode, sn: this.sn, ratedW: this.ratedW, polls: this.polls,
-      cloud: !!this.up && this.up.readyState === "open", cloudRequests: this.cloudRequests, lastPollAt: this.lastPollAt?.toISOString() ?? null, lastError: this.lastError };
+      cloud: this.cloudOk, cloudRequests: this.cloudRequests, lastPollAt: this.lastPollAt?.toISOString() ?? null, lastError: this.lastError };
   }
 
   async start(): Promise<boolean> {
@@ -136,13 +139,19 @@ export class EybondSession {
     this.up = up;
     up.on("data", (d: Buffer) => {
       this.cloudRequests++;
+      if (!this.cloudOk && d[0] === SLAVE) {             // до опитування інвертора доходить лише прийняте зʼєднання
+        this.cloudOk = true; this.cloudTries = 0;
+        this.deps.log.info({ pn: this.pn }, "eybond: хмара SmartESS прийняла логер");
+      }
       const answer = d.toString("latin1").startsWith("AT+DTUPN?") ? Promise.resolve(this.link.pnReply) : this.link.request(Buffer.from(d));
       void answer.then((r) => { if (r && !up.destroyed) up.write(r); });
     });
     up.on("error", (e) => this.deps.log.info({ pn: this.pn, err: e.message }, "eybond: хмара недоступна"));
     up.on("close", () => {
       if (this.up === up) this.up = null;
-      if (!this.stopped) this.upTimer = setTimeout(() => this.connectCloud(), UPSTREAM_RETRY_MS);
+      this.cloudOk = false;
+      const pause = (this.deps.retryMs ?? UPSTREAM_RETRY_MS) * (++this.cloudTries > UPSTREAM_FAST_TRIES ? UPSTREAM_SLOW : 1);
+      if (!this.stopped) this.upTimer = setTimeout(() => this.connectCloud(), pause);
     });
   }
 

@@ -75,7 +75,7 @@ services:
       - "10000:10000"               # Solarman-стіки в режимі push (Server B), TCP
       - "8899:8899"                 # логери Anenji/SRNE: прозорий Modbus RTU, TCP
       - "8899:8899/udp"             # ESP32 біля інвертора: готові метрики в JSON, UDP
-      - "18899:18899"               # логери EyBond / SmartESS (EASUN), TCP
+      - "8898:8898"                 # логери EyBond / SmartESS (EASUN), TCP
       - "18883:18883"               # модулі Felicity IOTH2407: MQTT поверх TLS
     env_file: .env
     environment:

@@ -1,4 +1,4 @@
-/** TCP-приймач логерів EyBond / SmartESS (EASUN), порт 18899 — той самий номер, що в їхньої хмари. docs/PROTOCOL.md §9. */
+/** TCP-приймач логерів EyBond / SmartESS (EASUN), порт 8898 (пʼятизначного `set>server` не сприйняв). docs/PROTOCOL.md §9. */
 import net from "node:net";
 import { EybondSession, type EybondDeps, type EybondSessionInfo } from "./session.ts";
 
