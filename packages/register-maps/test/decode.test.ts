@@ -299,3 +299,27 @@ describe("anenji-srne: карта за специфікацією", () => {
     expect(anenji.pollRanges.every(([lo, hi]) => hi > lo && hi - lo <= 20)).toBe(true);   // SRNE гарантує 20 регістрів за раз
   });
 });
+
+/** EASUN SMG-II 6.2 кВт через логер EyBond: справжній знімок, серійники прибрано. */
+describe("easun-smg2: живий інвертор", () => {
+  const dump = JSON.parse(readFileSync(new URL("../../../spike/dumps/smg2/easun-smg2_20261220.json", import.meta.url), "utf8"));
+  const map = maps["easun-smg2"]!;
+  const t = rangesToTable(dump.ranges);
+
+  it("від батареї без мережі й сонця", () => {
+    expect(decode(map, t)).toMatchObject({ state: "normal", work_mode: "inverter", grid_v_l1: 0, grid_w: 0, load_v_l1: 230, load_hz: 50, load_w: 52, load_va: 138,
+      load_pct: 2, bat_v: 52, bat_a: 0, bat_w: 0, bat_soc: 100, pv1_v: 65.9, pv_w: 0, bus_v: 370.8 });
+    expect(Math.round(138 / t.get(643)! * 100)).toBe(2);      // відсоток навантаження сходиться з номіналом 6200
+  });
+
+  it("баланс: мережа + інвертор = навантаження", () => {
+    const m = decode(map, t) as Record<string, number>;
+    expect(Math.abs(m.grid_w! + m.inv_w! - m.load_w!)).toBeLessThanOrEqual(20);   // решта — власне споживання
+  });
+
+  it("знак батареї: плюс у SMG-II — заряд, у нас мінус", () => {
+    const c = new Map(t); c.set(216, 150); c.set(217, 780);
+    expect(decode(map, c)).toMatchObject({ bat_a: -15, bat_w: -780 });
+    expect(mapForDeviceType(map.deviceType)?.id).toBe("easun-smg2");
+  });
+});

@@ -43,6 +43,7 @@ export async function adminRoutes(app: FastifyInstance, deps: Deps) {
 
   // живі сесії з інверторами Anenji: обгортка, адреса в лінії RS485, серійник, остання помилка
   app.get("/api/admin/anenji", async () => deps.anenjiSessions?.() ?? []);
+  app.get("/api/admin/eybond", async () => deps.eybondSessions?.() ?? []);
 
   // пристрої, що шлють готові метрики в JSON по UDP: адреса, скільки пакетів, що відкинуто
   app.get("/api/admin/udp", async () => deps.udpSenders?.() ?? []);

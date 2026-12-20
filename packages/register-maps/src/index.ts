@@ -3,6 +3,7 @@
  * Пристрій шле сирі регістри, уся інтерпретація тут (і в БД inverter_models).
  */
 import anenjiSrne from "./maps/anenji-srne.json" with { type: "json" };
+import easunSmg2 from "./maps/easun-smg2.json" with { type: "json" };
 import deyeHp3 from "./maps/deye-hp3.json" with { type: "json" };
 import deyeHp3P105 from "./maps/deye-hp3-p105.json" with { type: "json" };
 import deyeLp1 from "./maps/deye-lp1.json" with { type: "json" };
@@ -64,6 +65,7 @@ export type Metrics = Record<string, number | string>;
 
 export const maps: Record<string, RegisterMap> = {
   [anenjiSrne.id]: anenjiSrne as unknown as RegisterMap,
+  [easunSmg2.id]: easunSmg2 as unknown as RegisterMap,
   [deyeHp3.id]: deyeHp3 as unknown as RegisterMap,
   [deyeLp1.id]: deyeLp1 as unknown as RegisterMap,
   [deyeLp3.id]: deyeLp3 as unknown as RegisterMap,

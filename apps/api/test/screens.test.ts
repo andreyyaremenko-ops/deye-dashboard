@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { RADIO_STATIONS } from "@deye/shared";
 import { eq } from "drizzle-orm";
 import { makeTestApp, signUp, api, makeSuperadmin, type TestApp } from "./helpers.ts";
 import { backgrounds, organizations, plans, screens } from "../src/db/schema.ts";
@@ -75,7 +76,7 @@ describe("екрани, тарифні ліміти, публічний токе
   it("pro дозволяє радіо зі списку станцій, гучність за замовчуванням 0.6", async () => {
     await t.db.update(organizations).set({ planId: "pro" }).where(eq(organizations.id, orgId));
     const radio = (await t.app.inject({ method: "GET", url: "/api/radio" })).json();
-    expect(radio.length).toBe(14);
+    expect(radio.length).toBe(RADIO_STATIONS.length);
     const res = await owner.patch(`/api/orgs/${orgId}/screens/${screenId}`, { config: { backgroundId: null, radioUrl: radio[0].url, theme: "dark", widgets: [] } });
     expect(res.statusCode).toBe(200);
     expect(res.json().config.radioVolume).toBe(0.6);

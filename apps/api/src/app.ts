@@ -50,6 +50,8 @@ export interface AppDeps {
   tuya?: import("./power/service.ts").TuyaFactory;
   /** живі сесії з інверторами Anenji (порт 8899) — для адмінки; у тестах і мок-режимі немає */
   anenjiSessions?: () => import("./anenji/session.ts").SessionInfo[];
+  /** живі логери EyBond / SmartESS (порт 18899) */
+  eybondSessions?: () => import("./eybond/session.ts").EybondSessionInfo[];
   /** пристрої, що шлють готові метрики в JSON по UDP — для адмінки */
   udpSenders?: () => import("./udpjson/server.ts").UdpSenderInfo[];
   /** голосовий асистент на LiveKit; null — не налаштовано, віджет показує «недоступний» */

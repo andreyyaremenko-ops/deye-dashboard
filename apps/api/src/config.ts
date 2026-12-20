@@ -17,6 +17,8 @@ const schema = z.object({
   MEDIA_ROOT: z.string().default("/media"),
   LOGGER_PORT: z.coerce.number().default(10000),
   ANENJI_PORT: z.coerce.number().default(8899),   // логери Anenji/SRNE: прозорий Modbus RTU (TCP)
+  EYBOND_PORT: z.coerce.number().default(18899),    // логери EyBond / SmartESS (EASUN); 0 — вимкнено
+  EYBOND_UPSTREAM: z.string().default("dtu_ess.eybond.com:18899"),  // їхня хмара, щоб SmartESS працював; off — без ретрансляції
   UDPJSON_PORT: z.coerce.number().default(8899),  // ESP32 з готовими метриками в JSON (UDP)
   UDPJSON_TOKENS: z.string().default(""),          // партнери, що ретранслюють метрики по UDP: "імʼя=токен,імʼя2=токен2"
   FELICITY_PORT: z.coerce.number().default(18883),  // модулі Felicity IOTH2407: MQTT поверх TLS; 0 — вимкнено

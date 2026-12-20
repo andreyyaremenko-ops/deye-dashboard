@@ -1,0 +1,175 @@
+{
+  "id": "easun-smg2",
+  "name": "EASUN / ISolar SMG-II 4–6 кВт (логер EyBond)",
+  "deviceType": 1002,
+  "pollRanges": [
+    [
+      201,
+      235
+    ]
+  ],
+  "fields": [
+    {
+      "key": "state",
+      "reg": 201,
+      "enum": {
+        "0": "self_check",
+        "1": "standby",
+        "2": "normal",
+        "3": "normal",
+        "4": "normal",
+        "5": "normal",
+        "6": "fault"
+      }
+    },
+    {
+      "key": "work_mode",
+      "reg": 201,
+      "enum": {
+        "0": "power_up",
+        "1": "standby",
+        "2": "mains",
+        "3": "inverter",
+        "4": "bypass",
+        "5": "charging",
+        "6": "fault"
+      }
+    },
+    {
+      "key": "grid_v_l1",
+      "reg": 202,
+      "scale": 0.1,
+      "signed": true,
+      "unit": "V"
+    },
+    {
+      "key": "grid_hz",
+      "reg": 203,
+      "scale": 0.01,
+      "signed": true,
+      "unit": "Hz"
+    },
+    {
+      "key": "grid_w",
+      "reg": 204,
+      "signed": true,
+      "unit": "W"
+    },
+    {
+      "key": "inv_w",
+      "reg": 208,
+      "signed": true,
+      "unit": "W"
+    },
+    {
+      "key": "load_v_l1",
+      "reg": 210,
+      "scale": 0.1,
+      "signed": true,
+      "unit": "V"
+    },
+    {
+      "key": "load_a_l1",
+      "reg": 211,
+      "scale": 0.1,
+      "signed": true,
+      "unit": "A"
+    },
+    {
+      "key": "load_hz",
+      "reg": 212,
+      "scale": 0.01,
+      "signed": true,
+      "unit": "Hz"
+    },
+    {
+      "key": "load_w",
+      "reg": 213,
+      "signed": true,
+      "unit": "W"
+    },
+    {
+      "key": "load_va",
+      "reg": 214,
+      "signed": true,
+      "unit": "VA"
+    },
+    {
+      "key": "bat_v",
+      "reg": 215,
+      "scale": 0.1,
+      "signed": true,
+      "unit": "V"
+    },
+    {
+      "key": "bat_a",
+      "reg": 216,
+      "scale": -0.1,
+      "signed": true,
+      "unit": "A"
+    },
+    {
+      "key": "bat_w",
+      "reg": 217,
+      "scale": -1,
+      "signed": true,
+      "unit": "W"
+    },
+    {
+      "key": "bus_v",
+      "reg": 218,
+      "scale": 0.1,
+      "signed": true,
+      "unit": "V"
+    },
+    {
+      "key": "pv1_v",
+      "reg": 219,
+      "scale": 0.1,
+      "signed": true,
+      "unit": "V"
+    },
+    {
+      "key": "pv1_a",
+      "reg": 220,
+      "scale": 0.1,
+      "signed": true,
+      "unit": "A"
+    },
+    {
+      "key": "pv1_w",
+      "reg": 223,
+      "signed": true,
+      "unit": "W"
+    },
+    {
+      "key": "pv_w",
+      "reg": 223,
+      "signed": true,
+      "unit": "W"
+    },
+    {
+      "key": "load_pct",
+      "reg": 225,
+      "unit": "%"
+    },
+    {
+      "key": "temp_dc_c",
+      "reg": 226,
+      "signed": true,
+      "unit": "C"
+    },
+    {
+      "key": "temp_heatsink_c",
+      "reg": 227,
+      "signed": true,
+      "unit": "C"
+    },
+    {
+      "key": "bat_soc",
+      "reg": 229,
+      "unit": "%"
+    }
+  ],
+  "_notes": "Адреси десяткові, Modbus RTU, функція 3, адреса 1. Звірено з живим EASUN 6.2 кВт (2026-12-20: без мережі й сонця, від батареї). ЩЕ НЕ ЗВІРЕНО ненульовими: мережа (202–204), сонце (220, 223), струм і потужність батареї (216, 217 — при розряді ~50 Вт інвертор віддає 0) та їхній знак: за описами плюс = заряд, у нас навпаки. Лічильників кВт·г у цих регістрах немає. SMG-II 11 кВт має інші адреси (батарея з 277)."
+}
