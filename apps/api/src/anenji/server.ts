@@ -9,6 +9,7 @@ import { loggerFrames } from "../db/schema.ts";
 import type { IngestDeps } from "../mqtt/ingest.ts";
 import { AnenjiLink } from "./link.ts";
 import { AnenjiSession, type SessionInfo } from "./session.ts";
+import { sniffEybond } from "../eybond/server.ts";
 
 /** Позначка в logger_frames: кадр прийшов з порту Anenji, а не від Solarman-стіка. */
 export const ANENJI_CONTROL = 0x8899;
@@ -26,20 +27,36 @@ export interface AnenjiServerDeps {
   intervalMs?: number;
   gapMs?: number;
   probeMs?: number;
+  /** приймач логерів EyBond (EASUN), що приходять на цей самий порт */
+  eybond?: { accept: (sock: net.Socket) => void };
 }
 
 export function startAnenjiServer(deps: AnenjiServerDeps, port: number, host = "0.0.0.0") {
   const sessions = new Set<AnenjiSession>();
+  const sniffing = new Map<net.Socket, string>();          // ще не знаємо, хто це, але місце вже займає
   const server = net.createServer((sock) => {
     const ip = sock.remoteAddress ?? "";
-    const fromIp = [...sessions].filter((s) => s.ip === ip).length;
-    if (sessions.size >= MAX_CONNECTIONS || fromIp >= MAX_PER_IP) {
-      deps.log.warn({ ip, total: sessions.size, fromIp }, "anenji: зайве зʼєднання відкинуто");
+    const total = sessions.size + sniffing.size;
+    const fromIp = [...sessions].filter((s) => s.ip === ip).length + [...sniffing.values()].filter((x) => x === ip).length;
+    if (total >= MAX_CONNECTIONS || fromIp >= MAX_PER_IP) {
+      deps.log.warn({ ip, total, fromIp }, "anenji: зайве зʼєднання відкинуто");
       sock.destroy();
       return;
     }
-    sock.setTimeout(IDLE_MS);
     sock.setNoDelay(true);
+    sock.on("error", () => {});
+    if (!deps.eybond) return startAnenji(sock, ip);
+    sniffing.set(sock, ip);
+    void sniffEybond(sock, deps.probeMs).then(({ eybond, head }) => {
+      sniffing.delete(sock);
+      if (sock.destroyed) return;
+      if (eybond) return deps.eybond!.accept(sock);
+      startAnenji(sock, ip);
+      if (head.length) sock.emit("data", head);
+    });
+  });
+  const startAnenji = (sock: net.Socket, ip: string) => {
+    sock.setTimeout(IDLE_MS);
     deps.log.info({ ip, port }, "anenji: підключення");
     let junk = 0;
     const link = new AnenjiLink(sock, deps.log, (buf, kind, control) => {
@@ -58,8 +75,7 @@ export function startAnenjiServer(deps: AnenjiServerDeps, port: number, host = "
     });
     sock.on("timeout", () => sock.destroy());
     sock.on("close", () => sessions.delete(session));
-    sock.on("error", () => {});
-  });
+  };
   server.listen(port, host, () => deps.log.info({ port }, "anenji server listening"));
   return { server, sessions, list: (): SessionInfo[] => [...sessions].map((s) => s.info()) };
 }

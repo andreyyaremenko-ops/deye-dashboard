@@ -1,10 +1,15 @@
-/** TCP-приймач логерів EyBond / SmartESS (EASUN), порт 8898 (пʼятизначного `set>server` не сприйняв). docs/PROTOCOL.md §9. */
-import net from "node:net";
+/**
+ * Логери EyBond / SmartESS (EASUN) на спільному з Anenji порту 8899: на інші порти `set>server` їх не привів. docs/PROTOCOL.md §9.
+ * Розпізнати треба ДО проб Anenji: запит Modbus TCP (MBAP, функція 3) цей логер читає як «записати параметр».
+ */
+import type net from "node:net";
+import { heartbeat, PN_RE, takeEyb } from "./link.ts";
 import { EybondSession, type EybondDeps, type EybondSessionInfo } from "./session.ts";
 
 const IDLE_MS = 5 * 60_000;
 const MAX_CONNECTIONS = 64;
 const MAX_PER_IP = 8;
+const HELLO_WAIT_MS = 300;
 
 /** "host:port"; порожньо чи off — без ретрансляції. */
 export function parseUpstream(spec: string): { host: string; port: number } | null {
@@ -12,24 +17,53 @@ export function parseUpstream(spec: string): { host: string; port: number } | nu
   return m ? { host: m[1]!, port: Number(m[2]) } : null;
 }
 
-export function startEybondServer(deps: EybondDeps, port: number, host = "0.0.0.0") {
+/**
+ * Чи це логер EyBond. Хто заговорив сам (Solarman V5) — не він. Решті шлемо heartbeat: шлюз Modbus TCP бачить у ньому
+ * читання (protocol id 0, функція 1), прозорий мост передає в лінію, де інвертор відкидає його по CRC.
+ * head — байти, які логер надіслав сам: їх треба віддати наступному розбору.
+ */
+export function sniffEybond(sock: net.Socket, waitMs = 1500, helloMs = HELLO_WAIT_MS): Promise<{ eybond: boolean; head: Buffer }> {
+  return new Promise((resolve) => {
+    let buf: Buffer = Buffer.alloc(0), asked = false;
+    const done = (eybond: boolean) => {
+      clearTimeout(timer); sock.off("data", onData); sock.off("close", onClose);
+      // відповідь на наш heartbeat далі не потрібна; кадр Solarman (0xA5) міг просто запізнитись
+      resolve({ eybond, head: !asked || buf[0] === 0xa5 ? buf : Buffer.alloc(0) });
+    };
+    const onClose = () => done(false);
+    const onData = (d: Buffer) => {
+      buf = Buffer.concat([buf, d]);
+      if (!asked) return done(false);
+      try {
+        const t = takeEyb(buf);
+        if (t) done(t.frame.fc === 1 && PN_RE.test(t.frame.payload.toString("latin1")));
+      } catch { done(false); }
+    };
+    let timer = setTimeout(() => {
+      asked = true; sock.write(heartbeat(1));
+      timer = setTimeout(() => done(false), waitMs);
+    }, helloMs);
+    sock.on("data", onData); sock.on("close", onClose);
+  });
+}
+
+export function createEybond(deps: EybondDeps) {
   const sessions = new Set<EybondSession>();
-  const server = net.createServer((sock) => {
+  const accept = (sock: net.Socket) => {
     const ip = sock.remoteAddress ?? "";
+    if (sock.destroyed) return;
     if (sessions.size >= MAX_CONNECTIONS || [...sessions].filter((s) => s.ip === ip).length >= MAX_PER_IP) {
       deps.log.warn({ ip, total: sessions.size }, "eybond: зайве зʼєднання відкинуто");
       sock.destroy();
       return;
     }
     sock.setTimeout(IDLE_MS, () => sock.destroy());
-    sock.setNoDelay(true);
     const s = new EybondSession(sock, deps);
     sessions.add(s);
     sock.on("close", () => sessions.delete(s));
     void s.start().then((ok) => {
       if (ok) for (const prev of sessions) if (prev !== s && prev.pn === s.pn) prev.stop("замінено новим зʼєднанням", true);
     }).catch((e) => { deps.log.warn({ ip, err: String(e) }, "eybond: сесія не почалась"); sock.destroy(); });
-  });
-  server.listen(port, host, () => deps.log.info({ port }, "eybond server listening"));
-  return { server, list: (): EybondSessionInfo[] => [...sessions].map((s) => s.info()), stop: () => { for (const s of sessions) s.stop("server"); server.close(); } };
+  };
+  return { accept, list: (): EybondSessionInfo[] => [...sessions].map((s) => s.info()), stop: () => { for (const s of sessions) s.stop("server"); } };
 }

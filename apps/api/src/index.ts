@@ -7,7 +7,7 @@ import { dispatch, type IngestDeps } from "./mqtt/ingest.ts";
 import { RedisStateStore } from "./state/store.ts";
 import { startLoggerServer } from "./solarman/server.ts";
 import { startAnenjiServer } from "./anenji/server.ts";
-import { parseUpstream, startEybondServer } from "./eybond/server.ts";
+import { createEybond, parseUpstream } from "./eybond/server.ts";
 import { parseUdpTokens, startUdpJsonServer } from "./udpjson/server.ts";
 import { loadTlsCert, startFelicityServer, upstreamFactory } from "./felicity/server.ts";
 import { runPowerScenarios } from "./power/service.ts";
@@ -39,7 +39,7 @@ process.on("unhandledRejection", (err) => {
   if (appRef) appRef.log.error(msg, "unhandled rejection"); else console.error("unhandled rejection", msg.err);
 });
 let anenji: ReturnType<typeof startAnenjiServer> | null = null;
-let eybond: ReturnType<typeof startEybondServer> | null = null;
+let eybond: ReturnType<typeof createEybond> | null = null;
 let udpJson: ReturnType<typeof startUdpJsonServer> | null = null;
 const app = await buildApp({
   db, auth, store, feeds,
@@ -117,10 +117,9 @@ setTimeout(() => {
 const stickServer = startLoggerServer({ db, ingest, log: app.log }, config.LOGGER_PORT);
 
 // Логери Anenji/SRNE: порт 8899, прозорий Modbus RTU (сервер сам майстер у лінії)
-anenji = startAnenjiServer({ db, ingest, log: app.log }, config.ANENJI_PORT);
-
-// Логери EyBond / SmartESS (EASUN SMG-II): опитуємо самі й ретранслюємо в їхню хмару
-if (config.EYBOND_PORT) eybond = startEybondServer({ db, ingest, log: app.log, upstream: parseUpstream(config.EYBOND_UPSTREAM) }, config.EYBOND_PORT);
+// Туди ж приходять логери EyBond / SmartESS (EASUN SMG-II): опитуємо самі й ретранслюємо в їхню хмару
+eybond = createEybond({ db, ingest, log: app.log, upstream: parseUpstream(config.EYBOND_UPSTREAM) });
+anenji = startAnenjiServer({ db, ingest, log: app.log, eybond }, config.ANENJI_PORT);
 
 // ESP32 біля інвертора, що сам рахує метрики і шле їх у JSON: той самий номер порту, але UDP
 udpJson = startUdpJsonServer({ db, ingest, log: app.log, tokens: parseUdpTokens(config.UDPJSON_TOKENS) }, config.UDPJSON_PORT);

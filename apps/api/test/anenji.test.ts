@@ -127,7 +127,8 @@ describe("Modbus RTU", () => {
 async function connectFake(t: TestApp, framing: "rtu" | "v5" | "mtcp", strict = false) {
   const published: string[] = [];
   const ingest = { db: t.db, store: t.store, publish: async (topic: string) => { published.push(topic); }, log: { info() {}, warn() {} }, minIntervalMs: 0 };
-  const srv = startAnenjiServer({ db: t.db, ingest, log: ingest.log, intervalMs: 200, gapMs: 0, probeMs: 300 }, 0, "127.0.0.1");
+  const srv = startAnenjiServer({ db: t.db, ingest, log: ingest.log, intervalMs: 200, gapMs: 0, probeMs: 300,
+    eybond: { accept: () => { throw new Error("Anenji прийнято за EyBond"); } } }, 0, "127.0.0.1");
   await new Promise<void>((r) => srv.server.once("listening", () => r()));
   const port = (srv.server.address() as net.AddressInfo).port;
   const sock = net.connect(port, "127.0.0.1");
@@ -139,9 +140,12 @@ async function connectFake(t: TestApp, framing: "rtu" | "v5" | "mtcp", strict = 
     buf = Buffer.concat([buf, d]);
     if (framing === "mtcp") {
       while (buf.length >= 12) {
-        const req = Buffer.from(buf.subarray(0, 12)); buf = Buffer.from(buf.subarray(12));
         // справжній шлюз на кадр із protocol id ≠ 0 (тобто на голий RTU) рве зʼєднання
-        if (strict && req.readUInt16BE(2) !== 0) { closedBy = "protocol id"; sock.destroy(); return; }
+        if (strict && buf.readUInt16BE(2) !== 0) { closedBy = "protocol id"; sock.destroy(); return; }
+        const size = 6 + buf.readUInt16BE(4);                  // межі кадру — з довжини в MBAP
+        if (buf.length < size) break;
+        const req = Buffer.from(buf.subarray(0, size)); buf = Buffer.from(buf.subarray(size));
+        if (req[7] !== 3) { sock.write(Buffer.from([req[0]!, req[1]!, 0, 0, 0, 3, req[6]!, req[7]! | 0x80, 1])); continue; }   // проба EyBond: функції 1 немає
         const rep = answerMbap(req);
         if (rep) sock.write(rep);
       }
