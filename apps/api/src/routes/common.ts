@@ -1,12 +1,12 @@
 /** Спільне для модулів маршрутів: схеми параметрів, перевірка ролі, superadmin, глядачі екранів. */
-import type { FastifyRequest } from "fastify";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/plugin.ts";
 import type { AppDeps } from "../app.ts";
 import { requireRole } from "../orgs/service.ts";
 import { describeUa } from "../admin/service.ts";
 import type { StateStore } from "../state/store.ts";
-import { forbidden } from "../lib/errors.ts";
+import { forbidden, HttpError, unauthorized } from "../lib/errors.ts";
 import type { OrgRole } from "@deye/shared";
 
 export type Deps = AppDeps;
@@ -37,4 +37,18 @@ export async function withViewers<T extends { id: string }>(store: StateStore, l
     const v = await store.viewers(s.id);
     return { ...s, viewers: v.length, tvs: v.map((x) => ({ device: describeUa(x.ua), ip: x.ip, since: x.since })) };
   }));
+}
+
+export const bearer = (h: string | undefined) => {
+  const m = /^Bearer\s+(\S+)$/i.exec(h ?? "");
+  if (!m) throw unauthorized("Потрібен токен");
+  return m[1]!;
+};
+/** Скрипт PowerShell для `irm … | iex`. */
+export const sendScript = (reply: FastifyReply, body: string) =>
+  reply.header("content-type", "text/plain; charset=utf-8").header("cache-control", "no-store").send(body);
+/** Скрипт іде в `| iex` — помилку віддаємо теж командою, щоб людина побачила текст, а не трасу. */
+export function sendScriptError(reply: FastifyReply, e: unknown) {
+  if (e instanceof HttpError) return sendScript(reply.code(e.statusCode), `Write-Host ${JSON.stringify(e.message).replace(/^"|"$/g, "'")} -ForegroundColor Red\n`);
+  throw e;
 }

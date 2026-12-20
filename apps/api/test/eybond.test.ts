@@ -58,7 +58,7 @@ describe("EyBond / EASUN SMG-II", () => {
     cloud = net.createServer((c) => { cloudSock = c; c.on("error", () => {}); c.on("data", (d) => cloudGot.push(Buffer.from(d))); c.write("AT+DTUPN?\r\n"); if (dropped++ < 2) setTimeout(() => c.destroy(), 30); });   // як справжня: перші два рве
     await new Promise<void>((r) => cloud.listen(0, "127.0.0.1", r));
     const ingest = { db: t.db, store: t.store, log, publish: async () => {}, minIntervalMs: 0 };
-    srv = createEybond({ db: t.db, log, ingest,
+    srv = createEybond({ home: { host: "tv.example.com", port: 8899 }, db: t.db, log, ingest,
       upstream: { host: "127.0.0.1", port: (cloud.address() as net.AddressInfo).port }, intervalMs: 60, greetMs: 400, retryMs: 40 });
     shared = startAnenjiServer({ db: t.db, log, ingest, eybond: srv, gapMs: 0, probeMs: 300 }, 0, "127.0.0.1");
     await until(() => shared.server.listening);

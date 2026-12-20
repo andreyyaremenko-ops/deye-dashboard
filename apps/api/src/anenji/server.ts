@@ -28,7 +28,7 @@ export interface AnenjiServerDeps {
   gapMs?: number;
   probeMs?: number;
   /** приймач логерів EyBond (EASUN), що приходять на цей самий порт */
-  eybond?: { accept: (sock: net.Socket) => void };
+  eybond?: { accept: (sock: net.Socket, pn: string) => void };
 }
 
 export function startAnenjiServer(deps: AnenjiServerDeps, port: number, host = "0.0.0.0") {
@@ -47,10 +47,10 @@ export function startAnenjiServer(deps: AnenjiServerDeps, port: number, host = "
     sock.on("error", () => {});
     if (!deps.eybond) return startAnenji(sock, ip);
     sniffing.set(sock, ip);
-    void sniffEybond(sock, deps.probeMs).then(({ eybond, head }) => {
+    void sniffEybond(sock, deps.probeMs).then(({ pn, head }) => {
       sniffing.delete(sock);
       if (sock.destroyed) return;
-      if (eybond) return deps.eybond!.accept(sock);
+      if (pn) return deps.eybond!.accept(sock, pn);
       startAnenji(sock, ip);
       if (head.length) sock.emit("data", head);
     });

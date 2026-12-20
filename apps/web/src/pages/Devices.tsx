@@ -29,7 +29,8 @@ export function Devices({ org }: { org: Org }) {
       </form>
       <p className="muted small">Тариф {org.plan.name}: до {limit} логер(ів).{full ? " Ліміт вичерпано — більше логерів у тарифі Pro." : ""}</p>
       <ErrorBox err={claim.err} />
-      {org.role !== "staff" && <FelicitySetup org={org} disabled={full} onDone={load} />}
+      <FelicitySetup org={org} disabled={full} onDone={load} />
+      <EasunSetup org={org} disabled={full} onDone={load} devices={list ?? []} />
       <details className="hint"><summary>Без плати: підключити Solarman-стік напряму</summary>
         <ol className="small">
           <li>У браузері відкрийте <code>http://&lt;IP стіка&gt;/config_hide.html</code> (логін і пароль зазвичай admin / admin).</li>
@@ -67,8 +68,8 @@ export function Devices({ org }: { org: Org }) {
   </>;
 }
 
-/** Логер Felicity (Wi-Fi модуль IOTH2407): одноразова команда PowerShell, що знаходить модуль у мережі закладу і перемикає на нас. */
-function FelicitySetup({ org, disabled, onDone }: { org: Org; disabled: boolean; onDone: () => Promise<void> }) {
+/** Одноразова команда PowerShell для підключення логера: отримати, скопіювати, скільки ще діє. */
+function useSetupCommand(org: Org, kind: "felicity" | "eybond", onDone: () => Promise<void>) {
   const [r, setR] = useState<{ command: string; expiresAt: string; server: string } | null>(null);
   const [copied, setCopied] = useState("");
   const [now, setNow] = useState(Date.now());
@@ -77,9 +78,28 @@ function FelicitySetup({ org, disabled, onDone }: { org: Org; disabled: boolean;
     const t = setInterval(() => { setNow(Date.now()); void onDone(); }, 5000);
     return () => clearInterval(t);
   }, [r]);
-  const get = useAction(async () => { setR(await api.post(`/api/orgs/${org.id}/felicity/setup`)); setNow(Date.now()); });
+  const get = useAction(async () => { setR(await api.post(`/api/orgs/${org.id}/${kind}/setup`)); setNow(Date.now()); });
   const copy = (what: string, v: string) => { void navigator.clipboard?.writeText(v).then(() => { setCopied(what); setTimeout(() => setCopied(""), 1500); }); };
   const left = r ? Math.max(0, Math.round((Date.parse(r.expiresAt) - now) / 60_000)) : 0;
+  return { r, get, copy, copied, left };
+}
+
+function SetupCommand({ s, disabled, note }: { s: ReturnType<typeof useSetupCommand>; disabled: boolean; note: (server: string) => string }) {
+  return <>
+    {!s.r || s.left === 0
+      ? <Btn kind="primary" onClick={() => s.get.run(undefined)} disabled={s.get.busy || disabled}>{s.r ? "Отримати нову команду" : "Отримати команду"}</Btn>
+      : <div className="cmd-box">
+        <code className="wrap">{s.r.command}</code>
+        <Btn kind="ghost" onClick={() => s.copy("cmd", s.r!.command)}>{s.copied === "cmd" ? "Скопійовано" : "Копіювати"}</Btn>
+        <div className="muted small">Команда діє ще {s.left} хв і лише для вашого закладу — не пересилайте її стороннім. {note(s.r.server)}</div>
+      </div>}
+    <ErrorBox err={s.get.err} />
+  </>;
+}
+
+/** Логер Felicity (Wi-Fi модуль IOTH2407): одноразова команда PowerShell, що знаходить модуль у мережі закладу і перемикає на нас. */
+function FelicitySetup({ org, disabled, onDone }: { org: Org; disabled: boolean; onDone: () => Promise<void> }) {
+  const s = useSetupCommand(org, "felicity", onDone);
   const restore = `irm ${location.origin}/api/public/felicity/restore | iex`;
 
   return <details className="hint"><summary>Логер Felicity (Wi-Fi модуль): підключити однією командою</summary>
@@ -88,14 +108,32 @@ function FelicitySetup({ org, disabled, onDone }: { org: Org; disabled: boolean;
       <li>Вставте команду нижче і натисніть Enter. Скрипт сам знайде модуль, привʼяже його до закладу і змінить адресу сервера.</li>
       <li>Коли скрипт попросить, знеструмте модуль (або інвертор) на 10 секунд. Інвертор зʼявиться в списку нижче за хвилину.</li>
     </ol>
-    {!r || left === 0
-      ? <Btn kind="primary" onClick={() => get.run(undefined)} disabled={get.busy || disabled}>{r ? "Отримати нову команду" : "Отримати команду"}</Btn>
-      : <div className="cmd-box">
-        <code className="wrap">{r.command}</code>
-        <Btn kind="ghost" onClick={() => copy("cmd", r.command)}>{copied === "cmd" ? "Скопійовано" : "Копіювати"}</Btn>
-        <div className="muted small">Команда діє ще {left} хв і лише для вашого закладу — не пересилайте її стороннім. Модуль слатиме дані на {r.server}, застосунок FSolar працюватиме далі.</div>
-      </div>}
-    <ErrorBox err={get.err} />
-    <p className="muted small">Повернути модуль на сервер Felicity: <code className="wrap">{restore}</code> <Btn kind="ghost" onClick={() => copy("restore", restore)}>{copied === "restore" ? "Скопійовано" : "Копіювати"}</Btn></p>
+    <SetupCommand s={s} disabled={disabled} note={(server) => `Модуль слатиме дані на ${server}, застосунок FSolar працюватиме далі.`} />
+    <p className="muted small">Повернути модуль на сервер Felicity: <code className="wrap">{restore}</code> <Btn kind="ghost" onClick={() => s.copy("restore", restore)}>{s.copied === "restore" ? "Скопійовано" : "Копіювати"}</Btn></p>
+  </details>;
+}
+
+/** EASUN SMG-II (логер Wi-Fi Plug, застосунок SmartESS): та сама команда, але перемикання завершує сервер — живлення чіпати не треба. */
+function EasunSetup({ org, disabled, onDone, devices }: { org: Org; disabled: boolean; onDone: () => Promise<void>; devices: Device[] }) {
+  const s = useSetupCommand(org, "eybond", onDone);
+  const mine = devices.filter((d) => d.hw === "eybond");
+  const [sent, setSent] = useState("");
+  const restore = useAction(async (d: Device) => {
+    if (!confirm(`Повернути «${d.name ?? d.id}» на сервер SmartESS? Дані на екрани більше не надходитимуть.`)) return;
+    await api.post(`/api/orgs/${org.id}/devices/${d.id}/eybond/restore`); setSent(d.id);
+  });
+
+  return <details className="hint"><summary>Інвертор EASUN (застосунок SmartESS): підключити однією командою</summary>
+    <ol className="small">
+      <li>На компʼютері з Windows у <b>тій самій Wi-Fi мережі</b>, що й інвертор, відкрийте PowerShell (Пуск → «PowerShell»).</li>
+      <li>Вставте команду нижче, натисніть Enter і підтвердьте підключення. Скрипт сам знайде логер і привʼяже його до закладу.</li>
+      <li>Логер перезапуститься сам, вимикати нічого не треба. Інвертор зʼявиться в списку нижче за хвилину.</li>
+    </ol>
+    <SetupCommand s={s} disabled={disabled && !mine.length} note={(server) => `Логер слатиме дані на ${server}, а ми передаватимемо їх у SmartESS.`} />
+    <p className="muted small">Підтримуються EASUN / ISolar SMG-II 4–6 кВт. Моделі на 11 кВт поки ні.</p>
+    {mine.map((d) => <p key={d.id} className="muted small">{d.name ?? d.id}: {sent === d.id
+      ? "логер повертається на SmartESS, за хвилину він стане офлайн."
+      : <Btn kind="ghost" disabled={restore.busy} onClick={() => restore.run(d)}>Повернути на SmartESS</Btn>}</p>)}
+    <ErrorBox err={restore.err} />
   </details>;
 }

@@ -11,6 +11,7 @@ import { devices } from "../db/schema.ts";
 import { sha256, sha256hex } from "../lib/crypto.ts";
 import { handleStatus, handleTelemetry, type IngestDeps } from "../mqtt/ingest.ts";
 import { EybondLink, type EybondMode } from "./link.ts";
+import { provision, type Home } from "./provision.ts";
 
 export const EYBOND_HW = "eybond";
 export const SMG2_MODEL_ID = "easun-smg2";
@@ -30,6 +31,8 @@ export interface EybondDeps {
   db: PgDatabase<any, any, any>; ingest: IngestDeps; log: IngestDeps["log"];
   /** "host:port" хмари SmartESS; null — без ретрансляції */
   upstream: { host: string; port: number } | null;
+  /** адреса, яку записуємо в логер, коли власник попросив постійне підключення */
+  home: Home;
   intervalMs?: number; greetMs?: number; retryMs?: number;
 }
 export interface EybondSessionInfo {
@@ -39,6 +42,7 @@ export interface EybondSessionInfo {
 
 export class EybondSession {
   deviceId = "";
+  private helloPn: string;
   private sn = "";
   private ratedW: number | null = null;
   private polls = 0;
@@ -49,6 +53,8 @@ export class EybondSession {
   private lastPollAt: Date | null = null;
   private lastError: string | null = null;
   private stopped = false;
+  /** запис, що саме йде: «офлайн» ставимо після нього, інакше він поверне «онлайн» */
+  private writing: Promise<unknown> = Promise.resolve();
   private timer: NodeJS.Timeout | null = null;
   private up: net.Socket | null = null;
   private upTimer: NodeJS.Timeout | null = null;
@@ -57,7 +63,9 @@ export class EybondSession {
   private deps: EybondDeps;
   readonly ip: string;
 
-  constructor(sock: net.Socket, deps: EybondDeps) {
+  /** pn — серійник, яким логер назвався на heartbeat (sniffEybond) */
+  constructor(sock: net.Socket, deps: EybondDeps, helloPn: string) {
+    this.helloPn = helloPn;
     this.sock = sock; this.deps = deps; this.ip = sock.remoteAddress ?? "";
     this.link = new EybondLink(sock);
     sock.on("close", () => this.stop("closed"));
@@ -72,6 +80,9 @@ export class EybondSession {
   }
 
   async start(): Promise<boolean> {
+    const done = await provision(this.deps.db, this.link, eybondDeviceId(this.helloPn), this.deps.home);
+    if (done !== "none") this.deps.log.info({ ip: this.ip, pn: this.helloPn, done }, "eybond: адреса сервера в логері");
+    if (done === "restarted") { this.sock.destroy(); return false; }
     if (!(await this.link.greet(this.deps.greetMs))) {
       this.deps.log.info({ ip: this.ip }, "eybond: логер не назвався");
       this.sock.destroy();
@@ -115,7 +126,10 @@ export class EybondSession {
       if (!r.ok) { this.lastError = `регістр ${lo}: ${r.reason}`; return false; }
       ranges.push({ start: lo, regs: r.regs.map((v) => v.toString(16).padStart(4, "0")).join("") });
     }
-    const r = await handleTelemetry(this.deps.ingest, this.deviceId, JSON.stringify({ seq: this.polls + 1, ts: Math.floor(Date.now() / 1000), uptime: 0, stick: 0, ranges }));
+    if (this.stopped) return false;
+    const job = handleTelemetry(this.deps.ingest, this.deviceId, JSON.stringify({ seq: this.polls + 1, ts: Math.floor(Date.now() / 1000), uptime: 0, stick: 0, ranges }));
+    this.writing = job.catch(() => {});
+    const r = await job;
     if (r.ok) { this.polls++; this.lastPollAt = new Date(); this.lastError = null; } else this.lastError = r.reason;
     return true;
   }
@@ -143,6 +157,8 @@ export class EybondSession {
         this.cloudOk = true; this.cloudTries = 0;
         this.deps.log.info({ pn: this.pn }, "eybond: хмара SmartESS прийняла логер");
       }
+      // власник перевів логер до нас; хмара може лише читати адресу сервера, а не міняти її назад
+      if (/^AT\+CLDSRVHOST\d*=/.test(d.toString("latin1"))) { this.deps.log.warn({ pn: this.pn }, "eybond: хмара хотіла змінити адресу сервера"); return; }
       const answer = d.toString("latin1").startsWith("AT+DTUPN?") ? Promise.resolve(this.link.pnReply) : this.link.request(Buffer.from(d));
       void answer.then((r) => { if (r && !up.destroyed) up.write(r); });
     });
@@ -164,7 +180,7 @@ export class EybondSession {
     this.up?.destroy();
     this.link.stop();
     this.sock.destroy();
-    if (this.deviceId && !replaced) void handleStatus(this.deps.ingest, this.deviceId, "offline").catch(() => {});
+    if (this.deviceId && !replaced) void this.writing.then(() => handleStatus(this.deps.ingest, this.deviceId, "offline")).catch(() => {});
     if (this.pn) this.deps.log.info({ ip: this.ip, pn: this.pn, reason, polls: this.polls, lastError: this.lastError }, "eybond: сесія завершена");
   }
 }

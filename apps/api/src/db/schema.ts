@@ -240,7 +240,7 @@ export const tuyaAccounts = pgTable("tuya_accounts", {
 });
 
 /**
- * Одноразове посилання на скрипт налаштування логера (зараз — Felicity): адмін бере в кабінеті команду,
+ * Одноразове посилання на скрипт налаштування логера (Felicity, EASUN): адмін бере в кабінеті команду,
  * скрипт у мережі закладу знаходить модулі й прив'язує їх до організації цим токеном. Живе 30 хв, до 10 модулів.
  * Зберігається лише sha256.
  */
@@ -253,6 +253,19 @@ export const enrollTokens = pgTable("enroll_tokens", {
   uses: integer("uses").notNull().default(0),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Логер EyBond / SmartESS (EASUN): що власник просив зробити з адресою сервера в логері і яка була до нас, щоб повернути.
+ * wanted = attach | restore, діє до wantedUntil; error — чому не вдалося (eybond/provision.ts).
+ */
+export const eybondLinks = pgTable("eybond_links", {
+  deviceId: text("device_id").primaryKey().references(() => devices.id, { onDelete: "cascade" }),
+  wanted: text("wanted"),
+  wantedUntil: timestamp("wanted_until", { withTimezone: true }),
+  prevServer: text("prev_server"),
+  error: text("error"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** Ключ AI-провайдера організації (голосовий асистент). Зберігаємо як є, як і ключ NVR: ним ходить сервер. */
@@ -454,6 +467,6 @@ export const aiUsage = pgTable("ai_usage", {
 export const schema = {
   user, session, account, verification, plans, organizations, memberships, invites, inverterModels, devices,
   telemetryRaw, telemetry, deviceState, deviceCounters, backgrounds, transcodeJobs, screens, firmware, loggerFrames, payments,
-  menuStyles, menus, menuSections, menuItems, dishImages, aiJobs, aiUsage, radioStations, nvrServers, tuyaAccounts, powerScenarios, enrollTokens, aiKeys, assistants, assistantSessions, liveStreams, telegramLinks, telegramCodes,
+  menuStyles, menus, menuSections, menuItems, dishImages, aiJobs, aiUsage, radioStations, nvrServers, tuyaAccounts, powerScenarios, enrollTokens, eybondLinks, aiKeys, assistants, assistantSessions, liveStreams, telegramLinks, telegramCodes,
 };
 export { sql };

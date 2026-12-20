@@ -28,6 +28,8 @@ export class StickSession {
   private buf: Buffer = Buffer.alloc(0);
   private waiter: { seq: number; resolve: (f: V5Frame) => void; reject: (e: Error) => void; timer: NodeJS.Timeout } | null = null;
   private stopped = false;
+  /** запис, що саме йде: «офлайн» ставимо після нього, інакше він поверне «онлайн» */
+  private writing: Promise<unknown> = Promise.resolve();
   private pollSeq = 0;
   private timer: NodeJS.Timeout | null = null;
   private sock: net.Socket;
@@ -120,7 +122,10 @@ export class StickSession {
   private async flush(ranges: { start: number; regs: string }[]) {
     if (!ranges.length) return false;
     const payload = JSON.stringify({ seq: ++this.pollSeq, ts: Math.floor(Date.now() / 1000), uptime: 0, stick: this.serial, ranges });
-    const r = await handleTelemetry(this.deps.ingest, this.deviceId, payload);
+    if (this.stopped) return false;
+    const job = handleTelemetry(this.deps.ingest, this.deviceId, payload);
+    this.writing = job.catch(() => {});
+    const r = await job;
     return r.ok;
   }
 
@@ -139,7 +144,7 @@ export class StickSession {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     if (this.waiter) { clearTimeout(this.waiter.timer); this.waiter.reject(new Error(reason)); this.waiter = null; }
-    if (this.deviceId) void handleStatus(this.deps.ingest, this.deviceId, "offline").catch(() => {});
+    if (this.deviceId) void this.writing.then(() => handleStatus(this.deps.ingest, this.deviceId, "offline")).catch(() => {});
     this.deps.log.info({ serial: this.serial, reason }, "stick: session ended");
   }
 }

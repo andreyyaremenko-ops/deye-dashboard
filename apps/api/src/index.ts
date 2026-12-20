@@ -39,12 +39,14 @@ process.on("unhandledRejection", (err) => {
   if (appRef) appRef.log.error(msg, "unhandled rejection"); else console.error("unhandled rejection", msg.err);
 });
 let anenji: ReturnType<typeof startAnenjiServer> | null = null;
+const eybondHome = { host: new URL(config.PUBLIC_URL).hostname, port: config.ANENJI_PORT };
 let eybond: ReturnType<typeof createEybond> | null = null;
 let udpJson: ReturnType<typeof startUdpJsonServer> | null = null;
 const app = await buildApp({
   db, auth, store, feeds,
   anenjiSessions: () => anenji?.list() ?? [],
   eybondSessions: () => eybond?.list() ?? [],
+  eybondHome, eybondKick: (id) => eybond?.kick(id),
   udpSenders: () => udpJson?.list() ?? [],
   alertsWebhookSecret: config.ALERTS_API_KEY ? webhookSecret(config.ALERTS_API_KEY) : null,
   publicUrl: config.PUBLIC_URL,
@@ -119,7 +121,7 @@ const stickServer = startLoggerServer({ db, ingest, log: app.log }, config.LOGGE
 // Логери Anenji/SRNE: порт 8899, прозорий Modbus RTU (сервер сам майстер у лінії)
 // Туди ж приходять логери EyBond / SmartESS (EASUN SMG-II): опитуємо самі й ретранслюємо в їхню хмару
 if (!parseUpstream(config.EYBOND_UPSTREAM)) app.log.warn({ upstream: config.EYBOND_UPSTREAM }, "eybond: ретрансляцію в SmartESS вимкнено");
-eybond = createEybond({ db, ingest, log: app.log, upstream: parseUpstream(config.EYBOND_UPSTREAM) });
+eybond = createEybond({ home: eybondHome, db, ingest, log: app.log, upstream: parseUpstream(config.EYBOND_UPSTREAM) });
 anenji = startAnenjiServer({ db, ingest, log: app.log, eybond }, config.ANENJI_PORT);
 
 // ESP32 біля інвертора, що сам рахує метрики і шле їх у JSON: той самий номер порту, але UDP

@@ -18,30 +18,30 @@ export function parseUpstream(spec: string): { host: string; port: number } | nu
 }
 
 /**
- * Чи це логер EyBond. Хто заговорив сам (Solarman V5) — не він. Решті шлемо heartbeat: шлюз Modbus TCP бачить у ньому
+ * Серійник, якщо це логер EyBond; інакше null. Хто заговорив сам (Solarman V5) — не він. Решті шлемо heartbeat: шлюз Modbus TCP бачить у ньому
  * читання (protocol id 0, функція 1), прозорий мост передає в лінію, де інвертор відкидає його по CRC.
  * head — байти, які логер надіслав сам: їх треба віддати наступному розбору.
  */
-export function sniffEybond(sock: net.Socket, waitMs = 1500, helloMs = HELLO_WAIT_MS): Promise<{ eybond: boolean; head: Buffer }> {
+export function sniffEybond(sock: net.Socket, waitMs = 1500, helloMs = HELLO_WAIT_MS): Promise<{ pn: string | null; head: Buffer }> {
   return new Promise((resolve) => {
     let buf: Buffer = Buffer.alloc(0), asked = false;
-    const done = (eybond: boolean) => {
+    const done = (pn: string | null) => {
       clearTimeout(timer); sock.off("data", onData); sock.off("close", onClose);
       // відповідь на наш heartbeat далі не потрібна; кадр Solarman (0xA5) міг просто запізнитись
-      resolve({ eybond, head: !asked || buf[0] === 0xa5 ? buf : Buffer.alloc(0) });
+      resolve({ pn, head: !asked || buf[0] === 0xa5 ? buf : Buffer.alloc(0) });
     };
-    const onClose = () => done(false);
+    const onClose = () => done(null);
     const onData = (d: Buffer) => {
       buf = Buffer.concat([buf, d]);
-      if (!asked) return done(false);
+      if (!asked) return done(null);
       try {
         const t = takeEyb(buf);
-        if (t) done(t.frame.fc === 1 && PN_RE.test(t.frame.payload.toString("latin1")));
-      } catch { done(false); }
+        if (t) done(t.frame.fc === 1 ? PN_RE.exec(t.frame.payload.toString("latin1"))?.[0] ?? null : null);
+      } catch { done(null); }
     };
     let timer = setTimeout(() => {
       asked = true; sock.write(heartbeat(1));
-      timer = setTimeout(() => done(false), waitMs);
+      timer = setTimeout(() => done(null), waitMs);
     }, helloMs);
     sock.on("data", onData); sock.on("close", onClose);
   });
@@ -49,7 +49,7 @@ export function sniffEybond(sock: net.Socket, waitMs = 1500, helloMs = HELLO_WAI
 
 export function createEybond(deps: EybondDeps) {
   const sessions = new Set<EybondSession>();
-  const accept = (sock: net.Socket) => {
+  const accept = (sock: net.Socket, pn: string) => {
     const ip = sock.remoteAddress ?? "";
     if (sock.destroyed) return;
     if (sessions.size >= MAX_CONNECTIONS || [...sessions].filter((s) => s.ip === ip).length >= MAX_PER_IP) {
@@ -58,12 +58,13 @@ export function createEybond(deps: EybondDeps) {
       return;
     }
     sock.setTimeout(IDLE_MS, () => sock.destroy());
-    const s = new EybondSession(sock, deps);
+    const s = new EybondSession(sock, deps, pn);
     sessions.add(s);
     sock.on("close", () => sessions.delete(s));
     void s.start().then((ok) => {
       if (ok) for (const prev of sessions) if (prev !== s && prev.pn === s.pn) prev.stop("замінено новим зʼєднанням", true);
     }).catch((e) => { deps.log.warn({ ip, err: String(e) }, "eybond: сесія не почалась"); sock.destroy(); });
   };
-  return { accept, list: (): EybondSessionInfo[] => [...sessions].map((s) => s.info()), stop: () => { for (const s of sessions) s.stop("server"); } };
+  const kick = (deviceId: string) => { for (const s of sessions) if (s.deviceId === deviceId) s.stop("перепідключення на прохання власника"); };
+  return { accept, kick, list: (): EybondSessionInfo[] => [...sessions].map((s) => s.info()), stop: () => { for (const s of sessions) s.stop("server"); } };
 }

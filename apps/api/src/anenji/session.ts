@@ -62,6 +62,8 @@ export class AnenjiSession {
   private deps: SessionDeps;
   private link: AnenjiLink;
   private stopped = false;
+  /** запис, що саме йде: «офлайн» ставимо після нього, інакше він поверне «онлайн» */
+  private writing: Promise<unknown> = Promise.resolve();
   private pollSeq = 0;
   private timer: NodeJS.Timeout | null = null;
   private limit = new Map<number, number>();   // початок читання -> розмір, який модель приймає
@@ -223,7 +225,10 @@ export class AnenjiSession {
       seq: ++this.pollSeq, ts: Math.floor(Date.now() / 1000), uptime: 0, stick: this.link.loggerSerial,
       ranges: merged.map((p) => ({ start: p.start, regs: p.regs.map((v) => (v & 0xffff).toString(16).padStart(4, "0")).join("") })),
     });
-    const r = await handleTelemetry(this.deps.ingest, this.deviceId, payload);
+    if (this.stopped) return false;
+    const job = handleTelemetry(this.deps.ingest, this.deviceId, payload);
+    this.writing = job.catch(() => {});
+    const r = await job;
     if (r.ok) { this.polls++; this.lastPollAt = new Date(); this.lastError = null; }
     else this.lastError = r.reason;
     return r.ok;
@@ -246,7 +251,7 @@ export class AnenjiSession {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     this.link.stop();
-    if (this.deviceId) void handleStatus(this.deps.ingest, this.deviceId, "offline").catch(() => {});
+    if (this.deviceId) void this.writing.then(() => handleStatus(this.deps.ingest, this.deviceId, "offline")).catch(() => {});
     // byteIn = 0 і обрив одразу після нашого запису — підпис логера, якому не сподобалась обгортка
     this.deps.log.info({
       ip: this.ip, sn: this.sn, reason, framing: this.framing, polls: this.polls,

@@ -12,7 +12,7 @@ import { modbusCrc } from "../solarman/client.ts";
 export type EybondMode = "raw" | "eyb";
 export const PN_RE = /[A-Z][A-Z0-9]{13,19}/;
 export const AT_PN = Buffer.from("AT+DTUPN?\r\n");
-const DEVCODE = 0x0994, FC_HEARTBEAT = 1, FC_FORWARD = 4;
+const DEVCODE = 0x0994, FC_HEARTBEAT = 1, FC_GET = 2, FC_SET = 3, FC_FORWARD = 4;
 const QUIET_MS = 300;                // відповідь невідомої довжини закінчилась, коли логер замовк
 const MAX_QUEUE = 16;
 
@@ -94,6 +94,17 @@ export class EybondLink {
     this.mode = "eyb"; this.pn = pn2;
     this.hb = setInterval(() => { if (!this.closed) this.sock.write(heartbeat(this.nextTid())); }, 60_000);
     return true;
+  }
+
+  /** Параметр самого логера (не інвертора): мова eyb, fc 2 — прочитати. Лише до greet(). null — немає або мовчить. */
+  async getParam(n: number, timeoutMs = 4000): Promise<string | null> {
+    const f = await this.exchangeEyb(eybFrame(this.nextTid(), 1, 0xff, FC_GET, Buffer.from([n])), (x) => x.fc === FC_GET && x.payload[1] === n, timeoutMs);
+    return f && f.payload[0] === 0 ? f.payload.subarray(2).toString("latin1") : null;
+  }
+  /** fc 3 — записати. Змінює логер назавжди: викликає лише provision.ts. */
+  async setParam(n: number, value: string, timeoutMs = 4000): Promise<boolean> {
+    const f = await this.exchangeEyb(eybFrame(this.nextTid(), 1, 0xff, FC_SET, Buffer.concat([Buffer.from([n]), Buffer.from(value, "latin1")])), (x) => x.fc === FC_SET && x.payload[1] === n, timeoutMs);
+    return f?.payload[0] === 0;
   }
 
   private nextTid() { this.tid = (this.tid % 0xfffe) + 1; return this.tid; }

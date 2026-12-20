@@ -51,6 +51,10 @@ export interface AppDeps {
   /** живі сесії з інверторами Anenji (порт 8899) — для адмінки; у тестах і мок-режимі немає */
   anenjiSessions?: () => import("./anenji/session.ts").SessionInfo[];
   /** живі логери EyBond / SmartESS (EASUN) */
+  /** адреса, яку записуємо в логер EyBond назавжди; без неї — домен PUBLIC_URL і 8899 */
+  eybondHome?: { host: string; port: number };
+  /** розірвати зʼєднання логера, щоб він перепідключився (повернення на SmartESS) */
+  eybondKick?: (deviceId: string) => void;
   eybondSessions?: () => import("./eybond/session.ts").EybondSessionInfo[];
   /** пристрої, що шлють готові метрики в JSON по UDP — для адмінки */
   udpSenders?: () => import("./udpjson/server.ts").UdpSenderInfo[];
